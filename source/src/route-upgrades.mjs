@@ -11,7 +11,8 @@ export const INFRA=Object.freeze({
  sb_vale:[['bridge',960,144,'Ponte do Rio Grande'],['tunnel',2060,168,'Túnel do Mirante'],['shop',3650,0,'Parada da Serra']],
  sb_duelo:[['viaduct',570,108,'Viaduto Farol'],['tunnel',1750,144,'Túnel das Luzes'],['shop',2980,0,'Box Dekotora']]
 });
-export function infrastructure(route){return (INFRA[route.id]||[]).map(([kind,s,length,label])=>({kind,s,length,label})).filter(p=>p.s+p.length/2<route.length);}
+const plans=new WeakMap();
+export function infrastructure(route){if(!plans.has(route))plans.set(route,Object.freeze((INFRA[route.id]||[]).map(([kind,s,length,label])=>Object.freeze({kind,s,length,label})).filter(p=>p.s+p.length/2<route.length)));return plans.get(route);}
 export function upcomingInfrastructure(s,route,length=route.length){return infrastructure(route).find(p=>p.s+p.length/2>=s&&p.s-p.length/2<length)||null;}
 export function tunnelAt(s,route){return infrastructure(route).some(p=>p.kind==='tunnel'&&Math.abs(s-p.s)<p.length/2);}
 export function asphaltPixels(size=128){
@@ -20,7 +21,7 @@ export function asphaltPixels(size=128){
  return data;
 }
 export function createAsphaltTexture(){const t=new THREE.DataTexture(asphaltPixels(),128,128);t.colorSpace=THREE.SRGBColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(4,4);t.magFilter=THREE.LinearFilter;t.minFilter=THREE.LinearMipmapLinearFilter;t.generateMipmaps=true;t.anisotropy=2;t.needsUpdate=true;return t;}
-export function createInfrastructureStream(parent,route,quality='balanced'){
+export function createInfrastructureStream(parent,route,quality='balanced',textSign=null){
  const nodes=new Map(),features=infrastructure(route);
  const span=quality==='eco'?330:540;
  function build(p){
@@ -49,6 +50,7 @@ export function createInfrastructureStream(parent,route,quality='balanced'){
    else for(const dx of [-6,6])part(p.s-8,x+dx,.75,1.1,1.5,1.1,'#657b57');
   }
   for(const [material,items] of groups){const mesh=new THREE.InstancedMesh(geo,material,items.length);items.forEach((m,i)=>mesh.setMatrixAt(i,m));mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere();mesh.receiveShadow=true;root.add(mesh);}
+  if(textSign){const side=p.kind==='station'?1:p.kind==='shop'?-1:1,s=p.length?p.s-p.length/2-18:p.s;const sign=textSign(p.label.toUpperCase(),8,1.4);sign.position.set(roadCenter(s,route)+side*(p.length?12:26),roadElevation(s,route)+3,-s);sign.rotation.y=-Math.atan(roadSlope(s,route));root.add(sign);}
   parent.add(root);return root;
  }
  function drop(p){const root=nodes.get(p);if(!root)return;root.traverse(o=>{if(o.isInstancedMesh)o.dispose()});root.removeFromParent();releaseTrees([root]);nodes.delete(p);}

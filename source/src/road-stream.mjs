@@ -6,7 +6,7 @@ import {sectorWindow,sectorExtent,SECTOR_LENGTH} from './santa-brava.mjs';
 const STEP=12;
 function rng(seed){let n=seed>>>0;return ()=>((n=(Math.imul(n,1664525)+1013904223)>>>0)/4294967296);}
 export function pitchAt(s,route){return Math.atan2(roadGrade(s,route),Math.hypot(1,roadSlope(s,route)));}
-export function createRoadStream(environment,route,mats,textSign,onEvict=()=>{}){
+export function createRoadStream(environment,route,mats,textSign,onEvict=()=>{},quality='balanced'){
  const resident=new Map(),shared=new Set(Object.values(mats)),point=s=>new THREE.Vector3(roadCenter(s,route),roadElevation(s,route),-s);
  function build(index){
   const root=new THREE.Group();root.name='sb-sector-'+index;
@@ -37,7 +37,7 @@ export function createRoadStream(environment,route,mats,textSign,onEvict=()=>{})
    batch.instanceMatrix.needsUpdate=true;batch.computeBoundingSphere();batch.receiveShadow=true;batch.userData.ground=layer<3;batch.userData.groundLayer=layer;root.add(batch);
   }
   const trees=[];
-  for(let i=0;i<40;i++){const s=start+random()*(end-start),offset=(random()<.5?-1:1)*(15+random()*53),h=4+random()*8;if(sceneryClearance(s,offset,route))trees.push({s,offset,h,angle:random()*6.28});}
+  for(let i=0;i<(quality==='eco'?20:32);i++){const s=start+random()*(end-start),offset=(random()<.5?-1:1)*(15+random()*53),h=4+random()*8;if(sceneryClearance(s,offset,route))trees.push({s,offset,h,angle:random()*6.28});}
   for(const [geo,material,trunk] of [[new THREE.ConeGeometry(1,1,6),mats.leaf,false],[new THREE.CylinderGeometry(.18,.3,1,5),mats.bark,true]]){
    const batch=new THREE.InstancedMesh(geo,material,trees.length);
    trees.forEach(({s,offset,h,angle},i)=>{dummy.position.set(roadCenter(s,route)+offset,roadElevation(s,route)+(trunk?h*.18:h*.63),-s);dummy.rotation.set(0,angle,0);dummy.scale.set(trunk?1:h*.35,trunk?h*.5:h,trunk?1:h*.35);dummy.updateMatrix();batch.setMatrixAt(i,dummy.matrix);});
@@ -45,6 +45,12 @@ export function createRoadStream(environment,route,mats,textSign,onEvict=()=>{})
   }
   // Farther crowns share a low-poly batch; foliage variation uses per-instance tint.
   const crowns=root.children.find(o=>o.isInstancedMesh&&o.material===mats.leaf);if(crowns){const tint=new THREE.Color();trees.forEach((_,i)=>crowns.setColorAt(i,tint.setHSL(.19+(i%5)*.016,.20,.78+(i%3)*.08)));if(crowns.instanceColor)crowns.instanceColor.needsUpdate=true;}
+  // Small foreground shrubs are visible only in nearby sectors, and omitted in Eco.
+  if(quality!=='eco'){
+   const geo=new THREE.IcosahedronGeometry(1,0),batch=new THREE.InstancedMesh(geo,mats.leaf,12);
+   for(let i=0;i<12;i++){const s=start+(i+.5)*(end-start)/12,offset=(i%2?1:-1)*(12+random()*5);dummy.position.set(roadCenter(s,route)+offset,roadElevation(s,route)+.55,-s);dummy.rotation.set(0,random()*6.28,0);dummy.scale.set(.8,.65,.85);dummy.updateMatrix();batch.setMatrixAt(i,dummy.matrix);}
+   batch.instanceMatrix.needsUpdate=true;batch.computeBoundingSphere();batch.userData.nearDetail=true;root.add(batch);
+  }
   const landmarks=route.landmarks.filter(p=>p[1]>=start&&p[1]<end);
   if(landmarks.length)root.add(buildScenery({...route,landmarks},textSign));
   for(const [s,label] of route.signs.filter(p=>p[0]>=start&&p[0]<end)){
@@ -61,5 +67,5 @@ export function createRoadStream(environment,route,mats,textSign,onEvict=()=>{})
   environment.remove(root);geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());textures.forEach(t=>t.dispose());resident.delete(index);onEvict();
  }
  let previous=-Infinity;
- return {update(s){const current=Math.floor(s/SECTOR_LENGTH);if(current===previous)return;previous=current;const wanted=new Set(sectorWindow(s,route.length));for(const i of resident.keys())if(!wanted.has(i))evict(i);for(const i of wanted)if(!resident.has(i))resident.set(i,build(i));},dispose(){for(const i of [...resident.keys()])evict(i);previous=-Infinity;},get size(){return resident.size;}};
+ return {update(s){const current=Math.floor(s/SECTOR_LENGTH);if(current===previous)return;previous=current;const wanted=new Set(sectorWindow(s,route.length));for(const i of resident.keys())if(!wanted.has(i))evict(i);for(const i of wanted)if(!resident.has(i))resident.set(i,build(i));for(const [i,root] of resident)for(const o of root.children)if(o.userData.nearDetail)o.visible=Math.abs(i-current)<=1;},dispose(){for(const i of [...resident.keys()])evict(i);previous=-Infinity;},get size(){return resident.size;}};
 }
