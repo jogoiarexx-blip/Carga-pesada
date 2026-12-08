@@ -37,12 +37,14 @@ export function createRoadStream(environment,route,mats,textSign,onEvict=()=>{})
    batch.instanceMatrix.needsUpdate=true;batch.computeBoundingSphere();batch.receiveShadow=true;batch.userData.ground=layer<3;batch.userData.groundLayer=layer;root.add(batch);
   }
   const trees=[];
-  for(let i=0;i<32;i++){const s=start+random()*(end-start),offset=(random()<.5?-1:1)*(15+random()*53),h=4+random()*8;if(sceneryClearance(s,offset,route))trees.push({s,offset,h,angle:random()*6.28});}
+  for(let i=0;i<40;i++){const s=start+random()*(end-start),offset=(random()<.5?-1:1)*(15+random()*53),h=4+random()*8;if(sceneryClearance(s,offset,route))trees.push({s,offset,h,angle:random()*6.28});}
   for(const [geo,material,trunk] of [[new THREE.ConeGeometry(1,1,6),mats.leaf,false],[new THREE.CylinderGeometry(.18,.3,1,5),mats.bark,true]]){
    const batch=new THREE.InstancedMesh(geo,material,trees.length);
    trees.forEach(({s,offset,h,angle},i)=>{dummy.position.set(roadCenter(s,route)+offset,roadElevation(s,route)+(trunk?h*.18:h*.63),-s);dummy.rotation.set(0,angle,0);dummy.scale.set(trunk?1:h*.35,trunk?h*.5:h,trunk?1:h*.35);dummy.updateMatrix();batch.setMatrixAt(i,dummy.matrix);});
    batch.instanceMatrix.needsUpdate=true;batch.computeBoundingSphere();root.add(batch);
   }
+  // Farther crowns share a low-poly batch; foliage variation uses per-instance tint.
+  const crowns=root.children.find(o=>o.isInstancedMesh&&o.material===mats.leaf);if(crowns){const tint=new THREE.Color();trees.forEach((_,i)=>crowns.setColorAt(i,tint.setHSL(.19+(i%5)*.016,.20,.78+(i%3)*.08)));if(crowns.instanceColor)crowns.instanceColor.needsUpdate=true;}
   const landmarks=route.landmarks.filter(p=>p[1]>=start&&p[1]<end);
   if(landmarks.length)root.add(buildScenery({...route,landmarks},textSign));
   for(const [s,label] of route.signs.filter(p=>p[0]>=start&&p[0]<end)){

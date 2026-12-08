@@ -1,5 +1,5 @@
-/* Carga Pesada v0.50 - recursos do jogo disponíveis offline após o primeiro acesso. */
-const CACHE='carga-pesada-offline-v0.50-art-truck-imperial';
+/* Carga Pesada v0.51 - recursos do jogo disponíveis offline após o primeiro acesso. */
+const CACHE='carga-pesada-offline-v0.51-cabine-gps-rodovias';
 const PREFIX='carga-pesada-offline-';
 const CORE=[
   './','./index.html','./manifest.webmanifest','./icons/carga-pesada.svg',
