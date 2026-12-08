@@ -1,3 +1,4 @@
+import {handlingFor,pedal,torqueFactor} from './arcade-driving.mjs';
 import {freightMedal,normalizeMedals} from './achievements.mjs';
 import {freightTimeBonus} from './progression.mjs';
 import {EXTRA_CONTRACTS} from './story-expansion.mjs';
@@ -26,19 +27,19 @@ export function settlement(c,{cargo,fuelUsed,healthLost,elapsed,won}){const succ
 export function purchase(s,id){const v=VEHICLES.find(v=>v.id===id);if(!v||s.fleet[id]||s.money<v.price||!purchaseUnlocked(v,s))return false;s.money-=v.price;s.fleet[id]={health:100,engine:0,brakes:0,color:v.color,body:v.defaultBody,horn:'factory',hornsOwned:['factory']};s.selected=id;return true;}
 export function upgrade(s,type){return installUpgrade(s,s.selected,type);}
 export function driveStep(state,input,vehicle,parts,contract,dt){
- const boosted=contract.race&&state.boost>0;
+ const boosted=contract.race&&state.boost>0,gas=pedal(input.gas),brake=pedal(input.brake),beforeSpeed=state.speed,handling=handlingFor(vehicle);
  const top=(engineTopSpeed(vehicle,parts.engine)+(boosted?15:0))/3.6,load=1-contract.weight/(vehicle.capacity*5);
- const acceleration=vehicle.accel*Math.max(.28,load)*engineAccelerationMultiplier(parts.engine),massFactor=1+contract.weight/vehicle.capacity*.3;
+ const acceleration=vehicle.accel*Math.max(.28,load)*engineAccelerationMultiplier(parts.engine)*torqueFactor(vehicle,state.speed,top),massFactor=1+contract.weight/vehicle.capacity*.3;
  const braking=vehicle.brake*(1+parts.brakes*.25)/massFactor;
  const challenge=missionDifficulty(contract);
- if(input.gas)state.speed+=(acceleration+(boosted?4:0))*dt;
- if(input.brake)state.speed=state.speed>0?Math.max(0,state.speed-braking*dt):state.speed-1.8*dt;
+ if(gas)state.speed+=(acceleration+(boosted?4:0))*gas*dt;
+ if(brake)state.speed=state.speed>0?Math.max(0,state.speed-braking*brake*dt):state.speed-1.8*brake*dt;
  if(input.hard)state.speed-=Math.sign(state.speed)*Math.min(Math.abs(state.speed),braking*1.7*dt);
- if(!input.gas&&!input.brake)state.speed*=Math.exp(-.12*dt);
- if(contract.expansion&&!input.hard&&!input.brake&&(input.gas||Math.abs(state.speed)>.5))state.speed-=9.81*roadGrade(state.s,routeFor(contract))*.35*dt;
+ if(!gas&&!brake)state.speed*=Math.exp(-.12*dt);
+ if(contract.expansion&&!input.hard&&!brake&&(gas||Math.abs(state.speed)>.5))state.speed-=9.81*roadGrade(state.s,routeFor(contract))*.35*dt;
  state.speed=clamp(state.speed,-3.5,top);
- const steer=clamp(input.steer||0,-1,1),response=vehicle.category==='tractor'?2.8:vehicle.id==='estradeiro'?3.4:4.3;
- const target=steer*.22/(1+Math.abs(state.speed)/18)*(vehicle.category==='tractor'?.82:1);
+ const steer=clamp(input.steer||0,-1,1),response=handling.response;
+ const target=steer*.22/(1+Math.abs(state.speed)/18)*handling.steer;
  state.steering=(state.steering||0)+(target-(state.steering||0))*(1-Math.exp(-dt*response));
  const curve=roadCurvature(state.s,routeFor(contract));
  const drift=-curve*state.speed*state.speed*.4*massFactor;
@@ -50,6 +51,7 @@ export function driveStep(state,input,vehicle,parts,contract,dt){
  const safeForce=3.4-Math.max(0,challenge.tier-1)*.17+(parts.brakes||0)*.10;
  if(turnForce>safeForce&&Math.abs(state.speed)>10){state.speed*=Math.exp(-.1*dt);state.cargo=clamp(state.cargo-(turnForce-safeForce)*contract.fragile*dt*.3,0,100);}
  if(Math.abs(state.x)>7.5){state.speed*=Math.exp(-.8*dt);if(Math.abs(state.speed)>5){state.cargo=clamp(state.cargo-dt*contract.fragile*.7,0,100);state.health=clamp(state.health-dt*(.2+.03*challenge.tier),0,100);}}
+ state.acceleration=(state.acceleration||0)+((state.speed-beforeSpeed)/Math.max(dt,1e-6)-(state.acceleration||0))*(1-Math.exp(-dt*6));
  state.s=Math.max(0,state.s+state.speed*dt);state.fuel=Math.max(0,state.fuel-dt*(.013+Math.abs(state.speed)*.001));state.elapsed+=dt;
 }
 // Sweep the relative motion through a rectangle: no tunnelling between frames.
