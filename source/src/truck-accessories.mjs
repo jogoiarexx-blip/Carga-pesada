@@ -1,5 +1,6 @@
 import * as THREE from './vendor/three.module.js';
-import {variantOf} from './parts-catalog.mjs';
+import {addPremiumArtTruck} from './art-truck-premium.mjs';
+import {variantOf,LEGACY_VARIANT_COUNT} from './parts-catalog.mjs';
 import {truckFit} from './truck-fit.mjs';
 import {planSideSkirts} from './side-skirts.mjs';
 import {addArtTruckDetails} from './art-truck-details.mjs';
@@ -10,9 +11,10 @@ import {addCabVisor} from './cab-visor-rev32.mjs';
 import {bevelBox} from './truck-geometry.mjs';
 import {mergeStatic} from './truck-model.mjs';
 export function addAccessories(model,group,config){
- const type=k=>variantOf(config,k);let activeCategory=null;
+ const type=k=>Math.min(variantOf(config,k),LEGACY_VARIANT_COUNT(k));let activeCategory=null;
+ const sharedFinishes=new Map();
  const a=config.accessories,v=model.userData.spec,{cab:c,body:b,layout:l,skirt:s,offset}=truckFit(v),root=new THREE.Group();root.name='acessórios da cabine';root.userData.dynamic=true;model.add(root);group.userData.cabAccessories=root;group.userData.wheelAccessories=[];if(model.userData.factoryRearLights)model.userData.factoryRearLights.visible=!a.rearLampDeck;if(model.userData.factoryRearBumper)model.userData.factoryRearBumper.visible=!a.rearBumper;if(model.userData.factoryExhaust)model.userData.factoryExhaust.visible=!a.exhaust;
- const chrome=new THREE.MeshStandardMaterial({color:'#c7d1cf',metalness:.82,roughness:.24}),dark=new THREE.MeshStandardMaterial({color:'#182429',roughness:.74}),edge=new THREE.MeshStandardMaterial({color:'#899c9e',metalness:.67,roughness:.40}),glow=new THREE.MeshBasicMaterial({color:config.palette==='amber'?'#ffbf51':config.palette==='cyan'?'#61dcff':'#e17fff'}),lamp=new THREE.MeshBasicMaterial({color:'#fff0c4'}),red=new THREE.MeshBasicMaterial({color:'#d76655'}),front=l.front;
+ const chrome=new THREE.MeshStandardMaterial({color:'#c7d1cf',metalness:.82,roughness:.24}),dark=new THREE.MeshStandardMaterial({color:'#182429',roughness:.74}),edge=new THREE.MeshStandardMaterial({color:'#899c9e',metalness:.67,roughness:.40}),glow=new THREE.MeshBasicMaterial({color:config.palette==='amber'?'#ffbf51':config.palette==='cyan'?'#61dcff':config.palette==='ruby'?'#ff6575':config.palette==='emerald'?'#72ffc0':'#e17fff'}),lamp=new THREE.MeshBasicMaterial({color:'#fff0c4'}),red=new THREE.MeshBasicMaterial({color:'#d76655'}),front=l.front;
  function box(parent,name,w,h,d,m,x,y,z,bevel=true){const mesh=new THREE.Mesh(bevel?bevelBox(w,h,d):new THREE.BoxGeometry(w,h,d),m);mesh.userData.category=activeCategory;mesh.name=name;mesh.position.set(x,y,z);mesh.castShadow=true;parent.add(mesh);return mesh;}
  function rod(parent,name,r,length,m,x,y,z,rot=0){const mesh=new THREE.Mesh(new THREE.CylinderGeometry(r,r,length,10),m);mesh.userData.category=activeCategory;mesh.name=name;mesh.position.set(x,y,z);mesh.rotation.x=rot;mesh.castShadow=true;parent.add(mesh);return mesh;}
  function bar(parent,name,start,end,r=.025,m=chrome){const a=new THREE.Vector3(...start),delta=new THREE.Vector3(...end).sub(a),mesh=rod(parent,name,r,delta.length(),m,0,0,0);mesh.position.copy(a).addScaledVector(delta,.5);mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),delta.normalize());return mesh;}
@@ -104,11 +106,12 @@ export function addAccessories(model,group,config){
  if(key==='toolbox'&&level===3)for(const side of [-1,1])for(let i=0;i<3;i++)box(group,'nervura caixa',.025,.025,Math.min(.8,s.length*.5),dark,side*1.39,.94+i*.07,s.start+Math.min(1.05,s.length*.62)/2+.05-offset,false);
  if(key==='trim'&&level===3)for(const side of [-1,1])for(let z=b.start+.15;z<b.end;z+=1.4)box(group,'montante cromado',.03,b.height-.15,.035,chrome,side*(b.width/2+.11),b.base+b.height/2,z-offset,false);
  if(key==='cabSign'&&level===3)box(root,'base letreiro dupla',c.width*.79,.06,.15,edge,0,c.roof+.39,front+c.roofZ-c.roofDepth/2-.04);
- const finish=new THREE.MeshStandardMaterial({color:key==='skirts'&&level===2?'#415c6b':level===2?'#9bafb7':'#d9dfe1',metalness:level===2?.45:.9,roughness:level===2?.38:.22});let used=false;for(const parent of [root,group,...group.userData.wheelAccessories])parent.traverse(o=>{if(o.isMesh&&o.userData.category===key&&o.material===chrome){o.material=finish;used=true;}});if(!used)finish.dispose();
+ const finishKey=level===2?'brushed':'polished';if(!sharedFinishes.has(finishKey))sharedFinishes.set(finishKey,new THREE.MeshStandardMaterial({color:level===2?'#9bafb7':'#d9dfe1',metalness:level===2?.45:.9,roughness:level===2?.38:.22}));const finish=sharedFinishes.get(finishKey);for(const parent of [root,group,...group.userData.wheelAccessories])parent.traverse(o=>{if(o.isMesh&&o.userData.category===key&&o.material===chrome){o.material=finish;}});
  }
  addArtTruckDetails({model,group,root,config,fit:{cab:c,body:b,layout:l,offset},type,box,rod,bar,materials:{chrome,dark,edge,glow,lamp,red},setCategory:key=>{activeCategory=key;}});
  addDekotoraRev30({model,group,root,config,fit:{cab:c,body:b,layout:l,offset},type,box,bar,materials:{chrome,dark,edge,glow,lamp,red},setCategory:key=>{activeCategory=key;}});
  addDekotoraRearRev31({model,group,config,fit:{cab:c,body:b,layout:l,offset},type,box,rod,materials:{chrome,dark,edge,glow,lamp,red},setCategory:key=>{activeCategory=key;}});
- for(const m of [chrome,dark,edge,glow,lamp,red]){let used=false;for(const parent of [root,group,...group.userData.wheelAccessories])parent.traverse(o=>{if(o.material===m)used=true;});if(!used)m.dispose();}
+ addPremiumArtTruck({root,group,config,fit:{cab:c,body:b,layout:l,offset},box,bar,rod,materials:{chrome,dark,edge,glow,lamp,red},setCategory:key=>{activeCategory=key;}});
+ for(const m of [chrome,dark,edge,glow,lamp,red,...sharedFinishes.values()]){let used=false;for(const parent of [root,group,...group.userData.wheelAccessories])parent.traverse(o=>{if(o.material===m)used=true;});if(!used)m.dispose();}
  for(const parent of [root,group,...group.userData.wheelAccessories])mergeStatic(parent,true);return root;
 }

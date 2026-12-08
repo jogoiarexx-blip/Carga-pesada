@@ -1,6 +1,6 @@
 // Optional regional art-truck contests. Only installed equipment counts; previews are never judged.
 import {normalizeDecoration} from './decoration.mjs';
-import {PARTS,ownedParts} from './parts-catalog.mjs';
+import {PARTS,ownedParts,LEGACY_VARIANT_COUNT} from './parts-catalog.mjs';
 import {expandedContract} from './santa-brava.mjs';
 export const FESTIVALS=Object.freeze([
  {id:'inox',name:'Encontro Inox dos Ipês',region:'Vila dos Ipês',requires:'m02',kind:'classic',reward:1400,part:'wheelCovers:3',trophy:'Taça Inox'},
@@ -24,7 +24,7 @@ export function scoreFestival(truck,event){
  if(!truck||!event)return null;
  const d=normalizeDecoration(truck.decoration),owned=new Set(ownedParts(truck));
  const active=Object.keys(PARTS).filter(k=>d.accessories[k]&&owned.has(k+':'+d.variants[k]));
- const quality=keys=>keys.reduce((sum,key)=>sum+(active.includes(key)?d.variants[key]/PARTS[key].length:0),0)/keys.length;
+ const quality=keys=>keys.reduce((sum,key)=>sum+(active.includes(key)?Math.min(1,d.variants[key]/LEGACY_VARIANT_COUNT(key)):0),0)/keys.length;
  const pieces=Math.round(25*quality(Object.keys(PARTS)));
  const condition=Math.round(10*Math.max(0,Math.min(100,Number(truck.health)||0))/100);
  const panels=[d.left,d.right,d.rear].filter(id=>id!=='none').length;
@@ -32,7 +32,7 @@ export function scoreFestival(truck,event){
  const lights=d.lights?quality(groups.night):0;
  const theme=event.kind==='classic'?Math.round(55*quality(groups.classic))+ (d.lights&&d.palette==='amber'?10:0):
   event.kind==='art'?Math.round(45*art)+(matching?10:0)+(active.includes('cabSign')?10:0):
-  Math.round(55*lights)+(d.lights&&d.pattern==='chase'&&active.includes('sideLights')?10:0);
+  Math.round(55*lights)+(d.lights&&['chase','wave'].includes(d.pattern)&&active.includes('sideLights')?10:0);
  return {pieces,condition,theme,total:Math.min(100,pieces+condition+theme),active:active.length};
 }
 export function medalFor(score){return score>=85?3:score>=65?2:score>=40?1:0;}

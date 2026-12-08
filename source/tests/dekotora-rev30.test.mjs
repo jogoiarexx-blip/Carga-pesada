@@ -19,9 +19,9 @@ function signature(m){
 }
 test('REV30 brings 23 categories / 71 options and geometrically different roof and front trim',async()=>{
  assert.equal(Object.keys(PARTS).length,23);
- assert.equal(Object.values(PARTS).reduce((s,list)=>s+list.length,0),71);
+ assert.equal(Object.values(PARTS).reduce((s,list)=>s+list.length,0),77);
  for(const [key,anchor] of [['cabTopper','base da coroa de cabine'],['frontGarnish','máscara frontal perfilada']]){
-  assert.ok(ACCESSORIES[key]);assert.equal(PARTS[key].length,3);
+  assert.ok(ACCESSORIES[key]);assert.equal(PARTS[key].length,4);
   const versions=[];
   for(let level=1;level<=3;level++){
    const m=buildTruck(VEHICLES[0],VEHICLES[0].color);
@@ -35,7 +35,7 @@ test('REV30 brings 23 categories / 71 options and geometrically different roof a
 test('styles only change the preview and preserve artwork/signature',()=>{
  const s=freshSave(),snapshot=JSON.stringify(s);
  const original=normalizeDecoration({left:'aguia',right:'lobo',rear:'arara',signText:'ESTRELA',accessories:{skirts:true}});
- assert.deepEqual(DEKOTORA_PRESETS.map(p=>p.id).sort(),['classico','coroa','festival','rodoviario']);
+ assert.deepEqual(DEKOTORA_PRESETS.map(p=>p.id).sort(),['classico','coroa','festival','imperial','rodoviario']);
  for(const preset of DEKOTORA_PRESETS){
   const d=applyDekotoraPreset(original,preset.id);
   assert.equal(d.left,'aguia');assert.equal(d.right,'lobo');assert.equal(d.rear,'arara');
