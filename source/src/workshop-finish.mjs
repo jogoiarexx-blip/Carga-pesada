@@ -1,6 +1,7 @@
 // Visual settings are intentionally isolated from the driving simulation.
 export function workshopLighting(mode='home',quality='balanced',night=false){
  if(mode==='garage'){
+  if(night)return {hemisphere:.65,sun:.55,exposure:1.08,shadows:quality==='high',sky:'#9db9e6',ground:'#27374a',key:'#b8d6ff'};
   const high=quality==='high',eco=quality==='eco';
   return {
    hemisphere:eco?1.35:1.68,sun:eco?1.15:1.75,
