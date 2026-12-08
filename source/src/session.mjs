@@ -1,3 +1,4 @@
+import {updateSlipstream} from './arcade-driving.mjs';
 import {poseOf} from './motion.mjs';
 import {entryCheck,rivalProfile} from './progression.mjs';
 import {driveStep,clamp,sweptOverlap,trafficSpeed,crossingFraction,settlement,completeContract} from './core.mjs';
@@ -8,7 +9,7 @@ import {missionDifficulty} from './mission-difficulty.mjs';
 export const FIXED_STEP=1/60;
 export function createSession(contract,vehicle,parts){
  vehicle=configuredVehicle(vehicle,parts.body);
- const run={s:0,x:-3.4,speed:0,lateral:0,steering:0,elapsed:0,cargo:100,health:parts.health,initialHealth:parts.health,fuel:100,slip:0,boost:0,boostCooldown:0,trailerYaw:0};
+ const run={s:0,x:-3.4,speed:0,lateral:0,steering:0,acceleration:0,elapsed:0,cargo:100,health:parts.health,initialHealth:parts.health,fuel:100,slip:0,boost:0,boostCooldown:0,trailerYaw:0};
  const challenge=missionDifficulty(contract);
  const traffic=contract.race?createBossTraffic(contract):Array.from({length:challenge.trafficCount},(_,i)=>({
   s:125+i*challenge.trafficSpacing,
@@ -39,7 +40,7 @@ export function stepSession(session,input,dt=FIXED_STEP){
  const carPrevious=traffic.map(car=>({s:car.s,x:car.x}));
  for(let i=0;i<traffic.length;i++){
   const car=traffic[i],before={s:car.s,x:car.x};car.speed+=clamp(trafficSpeed(snapshot[i],snapshot,route)-car.speed,-4*step,1.8*step);car.s+=car.speed*step;car.cooldown=Math.max(0,car.cooldown-step);
-  let recycled=false;if(car.s<run.s-100){car.s=run.s+700+i*65;recycled=true;}
+  let recycled=false;if(car.s<run.s-100){car.s=run.s+700+i*65;carPrevious[i]={s:car.s,x:car.x};recycled=true;}
   if(!recycled&&car.cooldown===0&&session.hitCooldown===0&&sweptOverlap(previous,run,before,car,(vehicle.length+BOSS_CAR_LENGTH)/2,2.05)){
    const severity=clamp(Math.abs(run.speed-car.speed)/3,2,14);run.speed*=contract.race?.58:.34;run.health=Math.max(0,run.health-severity);run.cargo=Math.max(0,run.cargo-severity*contract.fragile);car.cooldown=3;session.hitCooldown=1.5;session.hits++;session.events.push({type:contract.race?'boss-traffic-player':'collision'});
   }
@@ -64,9 +65,7 @@ export function stepSession(session,input,dt=FIXED_STEP){
   if(session.hitCooldown===0&&sweptOverlap(previous,run,rivalPrevious,rival,(vehicle.length+rival.length)/2,2.3)){
    run.speed*=.55;rival.speed*=.72;run.health=Math.max(0,run.health-5);session.hitCooldown=2;session.hits++;session.events.push({type:'collision'});
   }
-  const gap=rival.s-run.s;run.boostCooldown=Math.max(0,run.boostCooldown-step);
-  if(gap>12&&gap<40&&Math.abs(run.x-rival.x)<1.8&&run.boostCooldown<=0)run.slip+=step;else run.slip=Math.max(0,run.slip-step);
-  if(run.slip>=2){run.boost=3;run.boostCooldown=12;run.slip=0;session.boosts++;session.events.push({type:'boost'});}
+  if(updateSlipstream(run,rival,step,session.hitCooldown>0)){session.boosts++;session.events.push({type:'boost'});}
  }
  // Resolve damage after every collision, including the final frame.
  const reason=failure(run,contract);if(reason){end(session,false,reason);return;}
