@@ -35,7 +35,7 @@ test('REV30 brings 23 categories / 71 options and geometrically different roof a
 test('styles only change the preview and preserve artwork/signature',()=>{
  const s=freshSave(),snapshot=JSON.stringify(s);
  const original=normalizeDecoration({left:'aguia',right:'lobo',rear:'arara',signText:'ESTRELA',accessories:{skirts:true}});
- assert.equal(DEKOTORA_PRESETS.length,3);
+ assert.deepEqual(DEKOTORA_PRESETS.map(p=>p.id).sort(),['classico','coroa','festival','rodoviario']);
  for(const preset of DEKOTORA_PRESETS){
   const d=applyDekotoraPreset(original,preset.id);
   assert.equal(d.left,'aguia');assert.equal(d.right,'lobo');assert.equal(d.rear,'arara');
