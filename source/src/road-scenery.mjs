@@ -1,5 +1,5 @@
 import * as THREE from './vendor/three.module.js';
-import {roadCenter,roadSlope} from './routes.mjs';
+import {roadCenter,roadSlope,roadElevation} from './routes.mjs';
 import {mergeStatic} from './truck-model.mjs';
 // Authored metre-based roadside footprints; the 19 m shoulder corridor stays clear.
 export const LANDMARKS={
@@ -8,7 +8,7 @@ export const LANDMARKS={
  vale:[['silos',190,-1,'GRÃOS DO VALE'],['station',750,1,'PARADA RIO GRANDE'],['village',1700,-1,'VILA DA CERÂMICA'],['silos',2680,1,'COOPERATIVA DO VALE']],
  circuito:[['stands',140,-1,'TORCIDA DOS IPÊS'],['stands',950,1,'CURVA DO COIOTE'],['station',1740,-1,'APOIO FAROL'],['stands',2500,-1,'FESTIVAL DAS LUZES']]
 };
-export function sceneryPlan(route){return (LANDMARKS[route.id]||[]).filter(p=>p[1]<route.length).map(([kind,s,side,label])=>({kind,s,side,label,x:side*(kind==='containers'?52:kind==='crane'?46:36),halfLength:kind==='village'?54:kind==='containers'?42:30}));}
+export function sceneryPlan(route){return (route.landmarks||LANDMARKS[route.id]||[]).filter(p=>p[1]<route.length).map(([kind,s,side,label])=>({kind,s,side,label,x:side*(kind==='containers'?52:kind==='crane'?46:36),halfLength:kind==='village'?54:kind==='containers'?42:30}));}
 export function sceneryClearance(s,x,route){return sceneryPlan(route).every(p=>Math.abs(s-p.s)>p.halfLength+12||Math.abs(x-p.x)>25);}
 export function buildScenery(route,textSign){
  const root=new THREE.Group();root.name='regional-landmarks';const materials=new Map();
@@ -16,7 +16,7 @@ export function buildScenery(route,textSign){
  function box(g,w,h,d,color,x,y,z,glow=false){const mesh=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),material(color,glow));mesh.position.set(x,y,z);mesh.castShadow=true;mesh.receiveShadow=true;g.add(mesh);return mesh;}
  function cylinder(g,r,h,color,x,y,z){const mesh=new THREE.Mesh(new THREE.CylinderGeometry(r,r,h,10),material(color));mesh.position.set(x,y,z);mesh.castShadow=true;g.add(mesh);}
  for(const p of sceneryPlan(route)){
-  const g=new THREE.Group();g.name=p.label;g.userData.landmark=p;g.position.set(roadCenter(p.s,route)+p.x,0,-p.s);g.rotation.y=-Math.atan(roadSlope(p.s,route));
+  const g=new THREE.Group();g.name=p.label;g.userData.landmark=p;g.position.set(roadCenter(p.s,route)+p.x,roadElevation(p.s,route),-p.s);g.rotation.y=-Math.atan(roadSlope(p.s,route));
   // Buildings face the highway from either verge.
   const local=new THREE.Group();local.rotation.y=p.side<0?Math.PI/2:-Math.PI/2;g.add(local);
   if(p.kind==='village')for(let i=0;i<4;i++){const x=-37+i*25,z=-10,color=['#b98a63','#d0bd88','#87a9a1','#bb826e'][i];box(local,12,4.8,15,color,x,2.4,z);const roof=box(local,13,.5,16,'#895441',x,5,z);roof.rotation.z=.08;box(local,2.1,3,.2,'#35564c',x,1.5,z+7.6);for(const offset of [-4,4])box(local,2,1.4,.22,'#e8cf89',x+offset,2.8,z+7.65,true);box(local,13,.2,3,'#b3a88b',x,.1,z+9);}
