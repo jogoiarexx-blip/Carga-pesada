@@ -12,8 +12,8 @@ import {decorateTruck,clearDecoration} from '../src/truck-decoration.mjs';
 const upgrades=['rearLampDeck','rearPillars'];
 test('REV31 adds two optional cosmetic categories without changing existing IDs',()=>{
  assert.equal(Object.keys(PARTS).length,23);
- assert.equal(Object.values(PARTS).reduce((sum,items)=>sum+items.length,0),71);
- for(const key of upgrades){assert.ok(ACCESSORIES[key]);assert.equal(PARTS[key].length,3);}
+ assert.equal(Object.values(PARTS).reduce((sum,items)=>sum+items.length,0),77);
+ for(const key of upgrades){assert.ok(ACCESSORIES[key]);assert.equal(PARTS[key].length,key==='rearLampDeck'?4:3);}
  assert.equal(PARTS.skirts[4].id,5);
  assert.equal(PARTS.rearBumper[2].id,3);
 });
