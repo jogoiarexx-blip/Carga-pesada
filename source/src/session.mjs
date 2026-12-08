@@ -1,10 +1,11 @@
+import {createRivalBrain,stepRivalBrain} from './rival-ai.mjs';
 import {updateSlipstream} from './arcade-driving.mjs';
 import {poseOf} from './motion.mjs';
 import {entryCheck,rivalProfile} from './progression.mjs';
 import {driveStep,clamp,sweptOverlap,trafficSpeed,crossingFraction,settlement,completeContract} from './core.mjs';
 import {VEHICLES,configuredVehicle} from './fleet.mjs';
 import {routeFor,roadCurvature,roadSlope} from './routes.mjs';
-import {createBossTraffic,planRivalTraffic,BOSS_CAR_LENGTH} from './boss-traffic.mjs';
+import {createBossTraffic,BOSS_CAR_LENGTH} from './boss-traffic.mjs';
 import {missionDifficulty} from './mission-difficulty.mjs';
 export const FIXED_STEP=1/60;
 export function createSession(contract,vehicle,parts){
@@ -16,7 +17,7 @@ export function createSession(contract,vehicle,parts){
   speed:i%3===0?-13:10+i%4*1.2,cruise:i%3===0?13:10+i%4*1.2,
   direction:i%3===0?-1:1,x:i%3===0?3.4:-3.4,cooldown:0
  }));
- return {contract,vehicle,parts:{...parts},run,traffic,rival:contract.race?{s:0,speed:0,x:3.4,length:VEHICLES.find(v=>v.id===rivalProfile(contract).vehicleId).length,laneTarget:3.4,hitCooldown:0,hits:0}:null,status:'running',reason:null,events:[],hitCooldown:0,accumulator:0,hits:0,boosts:0,result:null};
+ return {contract,vehicle,parts:{...parts},run,traffic,rival:contract.race?{s:0,speed:0,x:3.4,length:VEHICLES.find(v=>v.id===rivalProfile(contract).vehicleId).length,laneTarget:3.4,hitCooldown:0,hits:0,brain:createRivalBrain(contract)}:null,status:'running',reason:null,events:[],hitCooldown:0,accumulator:0,hits:0,boosts:0,result:null};
 }
 function failure(run,contract){
  if(run.health<=0)return 'O caminhão precisa de reparos. Seu Nilo mandou o resgate.';
@@ -49,9 +50,8 @@ export function stepSession(session,input,dt=FIXED_STEP){
   const curve=Math.abs(roadCurvature(rival.s+35,route)),profile=rivalProfile(contract),baseTarget=Math.min(profile.max/3.6,Math.sqrt(profile.grip/Math.max(.0001,curve)));
   rival.hitCooldown=Math.max(0,(rival.hitCooldown||0)-step);
   for(const car of traffic)car.rivalCooldown=Math.max(0,(car.rivalCooldown||0)-step);
-  const plan=planRivalTraffic(rival,run,traffic,baseTarget);
-  rival.laneTarget=plan.desired;
-  rival.x+=clamp(rival.laneTarget-rival.x,-3.8*step,3.8*step);
+  const plan=stepRivalBrain(rival,run,traffic,baseTarget,contract,curve,run.elapsed,step,session.events);
+  rival.x+=clamp(rival.laneTarget-rival.x,-plan.steer*step,plan.steer*step);
   rival.speed+=clamp(plan.targetSpeed-rival.speed,-4*step,profile.accel*step);rival.s+=rival.speed*step;
   for(let i=0;i<traffic.length;i++){
    const car=traffic[i];
@@ -63,7 +63,7 @@ export function stepSession(session,input,dt=FIXED_STEP){
    }
   }
   if(session.hitCooldown===0&&sweptOverlap(previous,run,rivalPrevious,rival,(vehicle.length+rival.length)/2,2.3)){
-   run.speed*=.55;rival.speed*=.72;run.health=Math.max(0,run.health-5);session.hitCooldown=2;session.hits++;session.events.push({type:'collision'});
+   run.speed*=.55;rival.speed*=.72;run.health=Math.max(0,run.health-5);session.hitCooldown=2;rival.brain.slip=0;session.hits++;session.events.push({type:'collision'});
   }
   if(updateSlipstream(run,rival,step,session.hitCooldown>0)){session.boosts++;session.events.push({type:'boost'});}
  }
