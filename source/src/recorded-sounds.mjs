@@ -1,3 +1,4 @@
+import {engineMix,createEngineLayers} from './engine-character.mjs';
 const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
 
 /**
@@ -37,12 +38,13 @@ export class RecordedSounds {
   this.hornSound.preload=this.crashSound.preload='auto';
   this.running=false;this.startedThisTrip=false;this.idleNode=null;this.idleBuffer=null;
   this.audioContext=null;this.idleGain=null;this.loopPromise=null;this.speedRate=.82;
-  this.lastCrash=-Infinity;this.setVolume(.5);
+  this.lastCrash=-Infinity;this.vehicleId='aurora';this.layers=null;this.filter=null;this.mix=null;this.setVolume(.5);
  }
  setVolume(value){
   this.volume=clamp(Number.isFinite(Number(value))?Number(value):.5,0,1);
   this.engine.volume=this.volume*.48;this.hornSound.volume=this.volume*.65;this.crashSound.volume=this.volume*.6;
   if(this.idleGain)this.idleGain.gain.value=this.volume*.36;
+  if(this.running&&this.mix)this.layers?.update(this.mix,this.volume);
  }
  play(sound){try{sound.currentTime=0;const p=sound.play();p?.catch?.(()=>{});}catch{}}
  /**
@@ -52,7 +54,8 @@ export class RecordedSounds {
  enableAudioLoop(context,fetcher=fetch){
   if(this.loopPromise||!context?.createBufferSource||!context?.createGain||!context?.decodeAudioData)return this.loopPromise;
   this.audioContext=context;this.idleGain=context.createGain();this.idleGain.gain.value=this.volume*.36;
-  this.idleGain.connect(context.destination);
+  this.layers=createEngineLayers(context);
+  if(context.createBiquadFilter){this.filter=context.createBiquadFilter();this.filter.type='lowpass';this.filter.frequency.value=1450;this.idleGain.connect(this.filter);this.filter.connect(context.destination);}else this.idleGain.connect(context.destination);
   this.loopPromise=Promise.resolve().then(async()=>{
    const response=await fetcher(this.engine.src);
    if(!response.ok)throw new Error('Áudio de motor indisponível');
@@ -90,10 +93,13 @@ export class RecordedSounds {
   try{const p=this.engine.play();p?.catch?.(()=>{});}catch{}
  }
  // Pausar não reinicia o motor: a partida não se repete ao continuar uma fase.
- pause(){this.running=false;this.engine.pause();this.stopIdle();}
+ pause(){this.running=false;this.engine.pause();this.stopIdle();this.layers?.stop();}
  stop(){this.pause();this.startedThisTrip=false;this.engine.currentTime=0;}
- update(speed){
-  this.speedRate=clamp(.82+Math.abs(speed)/75,.82,1.45);
+ setVehicle(id){this.vehicleId=id;this.mix=null;}
+ update(speed,drive={}){
+  this.mix=engineMix(this.vehicleId,speed,drive);this.speedRate=this.mix.rate;
+  if(this.filter){const p=this.filter.frequency;if(p.setTargetAtTime)p.setTargetAtTime(this.mix.cutoff,this.audioContext.currentTime,.08);else p.value=this.mix.cutoff;}
+  if(this.running)this.layers?.update(this.mix,this.volume);
   // A gravação de PARTIDA toca em tempo real. Apenas a rodagem contínua muda de rotação.
   this.engine.playbackRate=1;
   if(this.idleNode)this.idleNode.playbackRate.value=this.speedRate;
