@@ -17,7 +17,7 @@ export function createSession(contract,vehicle,parts){
   speed:i%3===0?-13:10+i%4*1.2,cruise:i%3===0?13:10+i%4*1.2,
   direction:i%3===0?-1:1,x:i%3===0?3.4:-3.4,cooldown:0
  }));
- return {contract,vehicle,parts:{...parts},run,traffic,rival:contract.race?{s:0,speed:0,x:3.4,length:VEHICLES.find(v=>v.id===rivalProfile(contract).vehicleId).length,laneTarget:3.4,hitCooldown:0,hits:0,brain:createRivalBrain(contract)}:null,status:'running',reason:null,events:[],hitCooldown:0,accumulator:0,hits:0,boosts:0,result:null};
+ return {contract,vehicle,parts:{...parts},run,traffic,rival:contract.race?{s:0,speed:0,x:3.4,length:VEHICLES.find(v=>v.id===rivalProfile(contract).vehicleId).length,laneTarget:3.4,hitCooldown:0,hits:0,brain:createRivalBrain(contract)}:null,status:'running',reason:null,events:[],hitCooldown:0,accumulator:0,hits:0,boosts:0,roadServices:{count:0,cost:0,time:0,fuel:0,repair:0},result:null};
 }
 function failure(run,contract){
  if(run.health<=0)return 'O caminhão precisa de reparos. Seu Nilo mandou o resgate.';
@@ -85,7 +85,7 @@ export function advanceSession(session,input,seconds){
 }
 export function resolveSession(session,save){
  if(session.status==='running')return null;if(session.result)return session.result;
- const {run,contract}=session,stats={cargo:run.cargo,fuelUsed:100-run.fuel,healthLost:run.initialHealth-run.health,elapsed:run.elapsed,won:run.won===true};
+ const {run,contract}=session,stats={cargo:run.cargo,fuelUsed:100-run.fuel,healthLost:Math.max(0,run.initialHealth-run.health),elapsed:run.elapsed,won:run.won===true};
  const result=session.status==='success'?completeContract(save,contract,stats):{...settlement(contract,stats),success:false,net:0,bonus:0,first:false,next:null};
  save.fleet[session.vehicle.id].health=result.success?run.initialHealth:Math.max(15,run.health);
  session.result=result;return result;

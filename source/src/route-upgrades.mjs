@@ -46,6 +46,7 @@ export function createInfrastructureStream(parent,route,quality='balanced',textS
   }else{
    const side=p.kind==='station'?1:-1,x=side*33;
    part(p.s,x,.05,24,.1,29,'#9da395');part(p.s,x,2.1,19,4.2,10,'#a9b4a5');part(p.s,x,4.4,22,.55,12,'#41605d');part(p.s,x,2.6,15,1.35,.24,'#f1d2a0',true);
+   part(p.s,side*10.7,.12,2.6,.04,24,'#b2a56e');part(p.s,side*11.85,.18,.13,.10,24,'#f4d695',true);
    if(p.kind==='station'){part(p.s-13,x,5.15,21,.6,10,'#c9a65d');for(const dx of [-8,8])part(p.s-13,x+dx,2.5,.35,5,.35,'#a4ac9f');for(const dx of [-5,0,5])part(p.s-13,x+dx,.9,1.1,1.8,.8,'#d6b56c');}
    else for(const dx of [-6,6])part(p.s-8,x+dx,.75,1.1,1.5,1.1,'#657b57');
   }
