@@ -1,3 +1,4 @@
+import {identifyTraffic,trafficDimensions,planDriver,driverSpeedStep,recycleDriver,incidentPlan,updateIncident} from './traffic-life.mjs';
 import {createRivalBrain,stepRivalBrain} from './rival-ai.mjs';
 import {updateSlipstream} from './arcade-driving.mjs';
 import {stepTrailer} from './drive-feel.mjs';
@@ -13,12 +14,12 @@ export function createSession(contract,vehicle,parts){
  vehicle=configuredVehicle(vehicle,parts.body);
  const run={s:0,x:-3.4,speed:0,lateral:0,steering:0,acceleration:0,elapsed:0,cargo:100,health:parts.health,initialHealth:parts.health,fuel:100,slip:0,boost:0,boostCooldown:0,trailerYaw:0};
  const challenge=missionDifficulty(contract);
- const traffic=contract.race?createBossTraffic(contract):Array.from({length:challenge.trafficCount},(_,i)=>({
+ const traffic=(contract.race?createBossTraffic(contract):Array.from({length:challenge.trafficCount},(_,i)=>({
   s:125+i*challenge.trafficSpacing,
   speed:i%3===0?-13:10+i%4*1.2,cruise:i%3===0?13:10+i%4*1.2,
   direction:i%3===0?-1:1,x:i%3===0?3.4:-3.4,cooldown:0
- }));
- return {contract,vehicle,parts:{...parts},run,traffic,rival:contract.race?{s:0,speed:0,x:3.4,length:VEHICLES.find(v=>v.id===rivalProfile(contract).vehicleId).length,laneTarget:3.4,hitCooldown:0,hits:0,brain:createRivalBrain(contract)}:null,status:'running',reason:null,events:[],hitCooldown:0,accumulator:0,hits:0,boosts:0,roadServices:{count:0,cost:0,time:0,fuel:0,repair:0},result:null};
+ }))).map((car,i)=>identifyTraffic(car,i,contract));
+ return {contract,vehicle,parts:{...parts},run,traffic,rival:contract.race?{s:0,speed:0,x:3.4,length:VEHICLES.find(v=>v.id===rivalProfile(contract).vehicleId).length,laneTarget:3.4,hitCooldown:0,hits:0,brain:createRivalBrain(contract)}:null,status:'running',reason:null,events:[],hitCooldown:0,accumulator:0,hits:0,boosts:0,roadServices:{count:0,cost:0,time:0,fuel:0,repair:0},incident:incidentPlan(contract,routeFor(contract)),trafficThink:0,result:null};
 }
 function failure(run,contract){
  if(run.health<=0)return 'O caminhão precisa de reparos. Seu Nilo mandou o resgate.';
@@ -38,12 +39,21 @@ export function stepSession(session,input,dt=FIXED_STEP){
  if(vehicle.category==='tractor')run.trailerYaw=stepTrailer(run,vehicle,route,step);
  session.hitCooldown=Math.max(0,session.hitCooldown-step);
  if(run.boost>0)run.boost=Math.max(0,run.boost-step);
+ updateIncident(session.incident,run,session.events);
  const snapshot=traffic.map(car=>({...car}));
+ const enhanced=contract.expansion&&!contract.race;
+ session.trafficThink=Math.max(0,(session.trafficThink||0)-step);const think=enhanced&&session.trafficThink<=0;if(think)session.trafficThink=.25;
+ const plans=think?snapshot.map(car=>planDriver(car,snapshot,{...run,length:vehicle.length},route,session.incident)):null;
  const carPrevious=traffic.map(car=>({s:car.s,x:car.x}));
  for(let i=0;i<traffic.length;i++){
-  const car=traffic[i],before={s:car.s,x:car.x};car.speed+=clamp(trafficSpeed(snapshot[i],snapshot,route)-car.speed,-4*step,1.8*step);car.s+=car.speed*step;car.cooldown=Math.max(0,car.cooldown-step);
-  let recycled=false;if(car.s<run.s-100){car.s=run.s+700+i*65;carPrevious[i]={s:car.s,x:car.x};recycled=true;}
-  if(!recycled&&car.cooldown===0&&session.hitCooldown===0&&sweptOverlap(previous,run,before,car,(vehicle.length+BOSS_CAR_LENGTH)/2,2.05)){
+  const car=traffic[i],before={s:car.s,x:car.x},oldSpeed=car.speed;
+  if(plans){const plan=plans[i];car.laneTarget=plan.target;car.passing=plan.passing;car.passId=plan.passId;car.targetSpeed=plan.speed;}
+  const target=enhanced&&Number.isFinite(car.targetSpeed)?car.targetSpeed:trafficSpeed(snapshot[i],snapshot,route);
+  car.speed=enhanced?driverSpeedStep(car,target,step,true):car.speed+clamp(target-car.speed,-4*step,1.8*step);car.braking=Math.abs(car.speed)<Math.abs(oldSpeed)-.012;
+  if(enhanced){const gap=car.laneTarget-car.x;car.indicator=Math.abs(gap)>.12?Math.sign(gap):0;car.x+=clamp(gap,-1.8*step,1.8*step);}
+  car.s+=car.speed*step;car.cooldown=Math.max(0,car.cooldown-step);
+  let recycled=false;if(car.s<run.s-100){car.s=run.s+700+i*65;recycleDriver(car);car.targetSpeed=undefined;carPrevious[i]={s:car.s,x:car.x};recycled=true;}
+  if(!recycled&&car.cooldown===0&&session.hitCooldown===0&&sweptOverlap(previous,run,before,car,(vehicle.length+(enhanced?trafficDimensions(car).length:BOSS_CAR_LENGTH))/2,enhanced?(2.45+trafficDimensions(car).width)/2:2.05)){
    const severity=clamp(Math.abs(run.speed-car.speed)/3,2,14);run.speed*=contract.race?.58:.34;run.health=Math.max(0,run.health-severity);run.cargo=Math.max(0,run.cargo-severity*contract.fragile);car.cooldown=3;session.hitCooldown=1.5;session.hits++;session.events.push({type:contract.race?'boss-traffic-player':'collision'});
   }
  }
