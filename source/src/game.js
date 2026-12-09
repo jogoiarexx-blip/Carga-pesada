@@ -1,6 +1,7 @@
 import {createSuspension,updateSuspension,trailerTarget} from './drive-feel.mjs';
 import {weatherFor,weatherVisual,createWeatherOverlay,createFxGovernor,updateFxGovernor} from './drive-weather.mjs';
 import {createTrafficFactory,createIncidentScene} from './traffic-models.mjs';
+import {createStartSequence,startFrame,advanceStart,skipIntro,finishPresentation,presentationCamera,createRaceGates,playRaceCue} from './race-presentation.mjs';
 import {RecordedSounds} from './recorded-sounds.mjs';
 import {HornPlayer} from './horn-player.mjs';
 import {equippedHorn,buyOrEquipHorn,renderHornShop} from './horn-shop.mjs';
@@ -55,9 +56,10 @@ let trafficFactory=null,incidentScene=null;
 let save=loadSave(savedRaw),mode='home',mission=null,run=null,session=null,player,rival,traffic=[],cameraMode=0,clock=0,toastTimer,radioTimer,saveWarned=false;
 // Apenas nesta sessão: evita repetir a abertura ao iniciar o primeiro frete.
 let introShownThisSession=false;
+let startSequence=null,arrivalSequence=null,goUntil=0;
 let night=false,festivalShow=null,weatherKind='clear',wiperMode='auto',weatherFx=null,suspension=createSuspension(),fxGovernor=createFxGovernor();
 const keys={}, scene=new THREE.Scene();scene.background=new THREE.Color('#a6bbb0');scene.fog=new THREE.FogExp2('#a6bbb0',.0019);
-let renderer;try{renderer=new THREE.WebGLRenderer({canvas:$('world'),alpha:true,antialias:true,powerPreference:'high-performance'});}catch(e){const replacement=document.createElement('canvas');replacement.id='world';replacement.setAttribute('aria-label','Mundo 3D de Carga Pesada, renderização compatível');$('world').replaceWith(replacement);renderer=new CompatibilityRenderer(replacement);document.querySelector('.build').textContent='v0.54';}
+let renderer;try{renderer=new THREE.WebGLRenderer({canvas:$('world'),alpha:true,antialias:true,powerPreference:'high-performance'});}catch(e){const replacement=document.createElement('canvas');replacement.id='world';replacement.setAttribute('aria-label','Mundo 3D de Carga Pesada, renderização compatível');$('world').replaceWith(replacement);renderer=new CompatibilityRenderer(replacement);document.querySelector('.build').textContent='v0.55';}
 let workshopScene=null;
 let graphicsQuality='balanced';try{graphicsQuality=normalizeGraphicsQuality(localStorage.getItem('carga-pesada-graphics'));}catch{}
 function applyGraphicsQuality(){renderer.setPixelRatio(graphicsPixelRatio(graphicsQuality,devicePixelRatio));renderer.setSize(innerWidth,innerHeight);if(workshopScene)setWorkshopQuality(workshopScene,graphicsQuality);}
@@ -150,13 +152,14 @@ function menuStage(on){environment.visible=!on;configureWorkshopScene(on&&mode==
 
 function cleanupTraffic(){traffic.forEach(t=>scene.remove(t.mesh));traffic=[];trafficFactory?.dispose();trafficFactory=null;incidentScene?.dispose();incidentScene=null;renderer.colors?.clear();if(rival){scene.remove(rival.mesh);disposeTruck(rival.mesh);rival=null;}}
 function showPage(page,updateHash=true){
+ if(!['drive','paused','roadstop'].includes(mode))clearRacePresentation();
  weatherFx?.clear();weatherKind='clear';
  $('roadStopPanel').classList.add('hidden');
  if(festivalShow)closeFestivalShow(false);
  if(mode==='drive'||mode==='paused'||mode==='roadstop')return;
  closeMenuPanel();currentPage=page;mode=page;night=false;inTunnel=false;clearCockpit();decorationEpoch++;persist();document.body.dataset.screen=page;
  for(const [id,key] of [['home','home'],['garage','garage'],['contractsPage','contracts']])$(id).classList.toggle('hidden',key!==page);
- for(const id of ['hud','result','pauseScreen','brief','duelIntro'])$(id).classList.add('hidden');$('header').classList.remove('hidden');finishGate.visible=false;cleanupTraffic();menuStage(true);
+ for(const id of ['hud','result','pauseScreen','brief','duelIntro'])$(id).classList.add('hidden');$('header').classList.remove('hidden');finishGate.visible=false;startGate.visible=false;cleanupTraffic();menuStage(true);
  document.querySelectorAll('[data-page]').forEach(button=>{button.classList.toggle('active',button.dataset.page===page);if(button.dataset.page===page)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');});
  if(page==='garage'){if(garageTab!=='store'&&!save.fleet[previewId])previewId=save.selected;renderGarage();updateGaragePreview(true);}else{replacePlayer();player.rotation.y=0;renderHome();}
  if(updateHash&&location.hash!==pageHash(page))location.hash=pageHash(page);
@@ -488,7 +491,7 @@ const hornEffects=new HornPlayer({
 hornVoiceStyle=hornEffects.setVoiceStyle(hornVoiceStyle);
 function horn(){if(mode==='drive'){initAudio();audio?.ctx?.resume?.();hornEffects.play(equippedHorn(save.fleet[save.selected]));}}
 
-const finishGate=new THREE.Group();const beamMat=new THREE.MeshBasicMaterial({color:'#b9d48e',transparent:true,opacity:.55});box(.3,7,.3,beamMat,finishGate,-7,3.5);box(.3,7,.3,beamMat,finishGate,7,3.5);box(14,.25,.3,beamMat,finishGate,0,7);const gateSign=textSign('ENTREGA  ↓',9,1.7);gateSign.position.set(0,6,0);finishGate.add(gateSign);scene.add(finishGate);finishGate.visible=false;
+const raceGates=createRaceGates(textSign),finishGate=raceGates.finish,startGate=raceGates.start;scene.add(startGate,finishGate);
 function createTraffic(){
  cleanupTraffic();
  if(mission.race){
@@ -501,9 +504,9 @@ function createTraffic(){
  incidentScene=createIncidentScene(scene,session.incident,activeRoute);$('incidentHud').hidden=true;
 }
 function startMission(){const c=mission||CONTRACTS[0];if(!c.race){if(shouldPlayIntro(c.id,save.campaign.completed,introShownThisSession)){introShownThisSession=true;startCinematic('intro',launchMission);}else launchMission();return;}const lines=duelLines(c,STORY[c.id].brief);let index=0;const show=()=>{const line=lines[index];$('duelIntro').innerHTML=`<span class="eyebrow">${c.name} · ${c.night?'NOITE':'DIA'}</span><div class="duel-portrait" aria-hidden="true">${line.speaker[0]}</div><h2>${line.speaker}</h2><p class="duel-line">${line.text}</p><small>CONVERSA ${index+1} / ${lines.length}</small><button class="primary" id="nextDuelLine">${index===lines.length-1?'IR PARA A LARGADA ↗':'CONTINUAR CONVERSA ↗'}</button><button class="outline" id="skipDuelIntro">PULAR CONVERSA E PARTIR</button><button class="text-btn" id="cancelDuelIntro">VOLTAR AO CONTRATO</button>`;$('duelIntro').classList.remove('hidden');$('nextDuelLine').onclick=()=>{if(++index<lines.length)show();else begin();};$('skipDuelIntro').onclick=begin;$('cancelDuelIntro').onclick=()=>$('duelIntro').classList.add('hidden');};const begin=()=>{$('duelIntro').classList.add('hidden');openFestivalShow(null,c,launchMission);};show();}
-function launchMission(){if(mode==='drive'||(mission&&!isUnlocked(mission,save)))return;initAudio();audio?.ctx.resume();sounds?.setVehicle(save.selected);sounds?.start();mission=mission||CONTRACTS[0];night=!!mission.night;weatherKind=weatherFor(mission);wiperMode='auto';suspension=createSuspension();fxGovernor=createFxGovernor();weatherFx??=createWeatherOverlay($('weatherFx'));$('weatherLabel').textContent=weatherVisual(weatherKind,night).label;$('wiperToggle').textContent='LIMPADORES · AUTO';buildEnvironment(routeFor(mission));menuStage(false);replacePlayer();document.body.dataset.screen='drive';$('garage').classList.add('hidden');$('contractsPage').classList.add('hidden');const t=save.fleet[save.selected];session=createSession(mission,VEHICLES.find(v=>v.id===save.selected),t);run=session.run;gpsTarget='finish';gpsOptionsKey='';$('roadStopButton').hidden=true;$('roadStopPanel').classList.add('hidden');syncHudPreferences();mode='drive';nextHudPaint=0;music?.start(mission.race?'duel':'freight');$('musicTrack').textContent=THEMES[mission.race?'duel':'freight'].name;applyLighting();cameraMode=0;camera.fov=48;document.body.dataset.camera='0';$('cameraToggle').textContent='CÂMERA · EXTERNA';$('gpsDetails').hidden=false;$('gpsToggle').setAttribute('aria-expanded','true');$('slipHud').hidden=!mission.race;$('rivalTactic').hidden=!mission.race;$('rivalTactic').textContent=mission.race?rivalStyle(mission.rival).label:'';$('slipHud').dataset.state='ready';$('slipFill').style.width='0%';$('slipLabel').textContent='VÁCUO · SIGA O RIVAL';Object.keys(keys).forEach(k=>delete keys[k]);$('brief').classList.add('hidden');$('home').classList.add('hidden');$('header').classList.add('hidden');$('hud').classList.remove('hidden');document.querySelector('.vignette').classList.add('hidden');$('routeName').textContent=mission.route.toUpperCase();$('missionName').textContent=mission.name;finishGate.visible=true;finishGate.position.copy(point(mission.length));finishGate.rotation.y=heading(mission.length);createTraffic();showRadio(STORY[mission.id].radio);player.position.copy(point(run.s,run.x,.03));player.rotation.set(pitchAt(run.s,activeRoute),heading(run.s),0,'YXZ');if(player.userData.trailer)player.userData.trailer.rotation.y=0;const launchForward=new THREE.Vector3(center(1)-center(0),roadGrade(0,activeRoute),-1).normalize(),launchView=cameraPose(player.position,launchForward,player.userData.spec,0);camera.position.set(launchView.position.x,launchView.position.y,launchView.position.z);camera.lookAt(launchView.look.x,launchView.look.y,launchView.look.z);last=performance.now();}
-function pause(){if(mode!=='drive')return;hornEffects.stop();music?.stop();mode='paused';$('pauseScreen').classList.remove('hidden');sounds?.pause();}
-function resume(){if(mode!=='paused')return;music?.start(mission.race?'duel':'freight');mode='drive';last=performance.now();$('pauseScreen').classList.add('hidden');sounds?.start();}
+function launchMission(){if(mode==='drive'||(mission&&!isUnlocked(mission,save)))return;initAudio();audio?.ctx.resume();sounds?.setVehicle(save.selected);sounds?.start();mission=mission||CONTRACTS[0];night=!!mission.night;weatherKind=weatherFor(mission);wiperMode='auto';suspension=createSuspension();fxGovernor=createFxGovernor();weatherFx??=createWeatherOverlay($('weatherFx'));$('weatherLabel').textContent=weatherVisual(weatherKind,night).label;$('wiperToggle').textContent='LIMPADORES · AUTO';buildEnvironment(routeFor(mission));menuStage(false);replacePlayer();document.body.dataset.screen='drive';$('garage').classList.add('hidden');$('contractsPage').classList.add('hidden');const t=save.fleet[save.selected];session=createSession(mission,VEHICLES.find(v=>v.id===save.selected),t);run=session.run;gpsTarget='finish';gpsOptionsKey='';$('roadStopButton').hidden=true;$('roadStopPanel').classList.add('hidden');syncHudPreferences();mode='drive';nextHudPaint=0;music?.start(mission.race?'duel':'freight');$('musicTrack').textContent=THEMES[mission.race?'duel':'freight'].name;applyLighting();cameraMode=0;camera.fov=48;document.body.dataset.camera='0';$('cameraToggle').textContent='CÂMERA · EXTERNA';$('gpsDetails').hidden=false;$('gpsToggle').setAttribute('aria-expanded','true');$('slipHud').hidden=!mission.race;$('rivalTactic').hidden=!mission.race;$('rivalTactic').textContent=mission.race?rivalStyle(mission.rival).label:'';$('slipHud').dataset.state='ready';$('slipFill').style.width='0%';$('slipLabel').textContent='VÁCUO · SIGA O RIVAL';Object.keys(keys).forEach(k=>delete keys[k]);$('brief').classList.add('hidden');$('home').classList.add('hidden');$('header').classList.add('hidden');$('hud').classList.remove('hidden');document.querySelector('.vignette').classList.add('hidden');$('routeName').textContent=mission.route.toUpperCase();$('missionName').textContent=mission.name;raceGates.setRace(mission.race);raceGates.signal(0);startGate.visible=true;startGate.position.copy(point(7));startGate.rotation.y=heading(7);finishGate.visible=true;finishGate.position.copy(point(mission.length));finishGate.rotation.y=heading(mission.length);createTraffic();showRadio(STORY[mission.id].radio);player.position.copy(point(run.s,run.x,.03));player.rotation.set(pitchAt(run.s,activeRoute),heading(run.s),0,'YXZ');if(player.userData.trailer)player.userData.trailer.rotation.y=0;const launchForward=new THREE.Vector3(center(1)-center(0),roadGrade(0,activeRoute),-1).normalize(),launchView=cameraPose(player.position,launchForward,player.userData.spec,0);camera.position.set(launchView.position.x,launchView.position.y,launchView.position.z);camera.lookAt(launchView.look.x,launchView.look.y,launchView.look.z);beginRaceStart();last=performance.now();}
+function pause(){if(mode!=='drive')return;$('racePresentation').classList.add('hidden');hornEffects.stop();music?.stop();mode='paused';$('pauseScreen').classList.remove('hidden');sounds?.pause();}
+function resume(){if(mode!=='paused')return;if(startSequence)$('racePresentation').classList.remove('hidden');music?.start(mission.race?'duel':'freight');mode='drive';last=performance.now();$('pauseScreen').classList.add('hidden');sounds?.start();}
 function home(page='garage'){hornEffects.stop();music?.start('menu');mode='home';sounds?.stop();paintChoice=null;garageTab='fleet';previewId=save.selected;previewBody=save.fleet[save.selected].body;showPage(page);}
 function finish(reason){
  weatherFx?.clear();
@@ -516,12 +519,61 @@ function finish(reason){
  if(success&&mission.id==='m30')$('result').innerHTML+=`<section><h2>O legado continua</h2><p>${STORY.m30.outro}</p><h3>SUA FROTA NA HOMENAGEM</h3><p>${VEHICLES.filter(v=>save.fleet[v.id]).map(v=>v.name).join(' · ')}</p><p>FIM · Carga Pesada<br>História e universo originais: Oficina Farol e Santa Brava.<br>Construído com Three.js · Licença MIT incluída.</p><p>Pós-jogo: repita os 30 contratos, amplie a frota e personalize seus caminhões.</p></section>`;
  $('result').classList.remove('hidden');$('backHome').onclick=()=>{if(mission.festivalCup){home('home');showMenuPanel('festivals');}else home();};$('retry').onclick=()=>{$('result').classList.add('hidden');startMission();};
  if(next)$('nextStory').onclick=()=>{home('contracts');brief(next);};
- if(success&&mission.id==='m30'){const btn=document.createElement('button');btn.className='outline';btn.textContent='VER CRÉDITOS';btn.onclick=()=>startCinematic('credits',restoreResultAfterCinema);$('result').append(btn);if(shouldPlayCredits(mission.id,success,result.first))startCinematic('credits',restoreResultAfterCinema);}
+ if(success&&mission.id==='m30'){const btn=document.createElement('button');btn.className='outline';btn.textContent='VER CRÉDITOS';btn.onclick=()=>startCinematic('credits',restoreResultAfterCinema);$('result').append(btn);}
+ beginRaceArrival(result,success&&shouldPlayCredits(mission.id,success,result.first));
 }
 let cinematic=null;
+function clearRacePresentation(){
+ startSequence=null;arrivalSequence=null;goUntil=0;$('racePresentation').classList.add('hidden');document.body.dataset.racePresentation='';
+}
+function stageTruck(mesh,state){if(!mesh||!state)return;mesh.position.copy(point(state.s,state.x,.03));mesh.rotation.set(pitchAt(state.s,activeRoute),heading(state.s),0,'YXZ');}
+function raceCamera(s,target,t,kind){
+ const forward=new THREE.Vector3(center(s+1)-center(s),roadGrade(s,activeRoute),-1).normalize(),pose=presentationCamera(target,forward,t,kind,reducedMotion?.matches);
+ camera.up.set(0,1,0);camera.position.set(pose.position.x,pose.position.y,pose.position.z);camera.lookAt(pose.look.x,pose.look.y,pose.look.z);camera.fov=48;
+}
+function paintRaceOverlay(kind,label,sub,lights=0){
+ const panel=$('racePresentation');panel.dataset.phase=kind;panel.classList.remove('hidden');$('raceHeadline').textContent=label;$('raceSubtitle').textContent=sub;
+ for(const [i,lamp] of [...$('raceLights').children].entries())lamp.dataset.lit=kind==='go'?'go':i<lights?'red':'off';
+ $('raceSkip').hidden=kind!=='intro'&&kind!=='arrival';
+}
+function beginRaceStart(){
+ clearRacePresentation();startSequence=createStartSequence(!!mission.race,reducedMotion?.matches);document.body.dataset.racePresentation='start';
+ $('raceTrack').textContent=mission.route+' · '+mission.name;
+ $('racePlayer').textContent=session.vehicle.name+' · VOCÊ';$('raceOpponent').textContent=mission.race?(mission.rival||'Coiote')+' · RIVAL':'FRETE · '+mission.weight+' kg';
+ $('raceLights').hidden=false;$('raceMatchup').hidden=false;
+ stageTruck(player,run);stageTruck(rival?.mesh,session.rival);
+ for(let i=0;i<traffic.length;i++){const car=session.traffic[i],t=traffic[i];stageTruck(t.mesh,car);t.mesh.rotation.y+=car.direction<0?Math.PI:0;t.update(car,Math.abs(car.s-run.s),graphicsQuality,false,night,0,0);}
+ $('speed').textContent='0';$('timer').textContent=formatTime(mission.time);$('remaining').textContent=(mission.length/1000).toFixed(2)+' km restantes';$('routeProgress').style.width='0%';drawSpeedometer($('speedometer'),0);drawMinimap($('minimap'),run,mission,center,session.traffic,session.rival,gpsMarkers(activeRoute,mission));
+ updateRaceStart(0);
+}
+function updateRaceStart(dt){
+ const frame=advanceStart(startSequence,dt),target=player.position.clone();if(rival)target.lerp(rival.mesh.position,.5);
+ if(frame.phase==='intro')raceCamera(run.s,target,startSequence.time/Math.max(.01,startSequence.intro),'start');
+ else{const forward=new THREE.Vector3(center(1)-center(0),roadGrade(0,activeRoute),-1).normalize(),view=cameraPose(player.position,forward,player.userData.spec,0);camera.position.set(view.position.x,view.position.y,view.position.z);camera.lookAt(view.look.x,view.look.y,view.look.z);}
+ if(startSequence.last!==frame.label){startSequence.last=frame.label;paintRaceOverlay(frame.phase,frame.label,frame.phase==='intro'?'ALINHAMENTO · SANTA BRAVA':frame.done?'ACELERE!':'AGUARDE O SINAL',frame.lights);raceGates.signal(frame.lights,frame.done);if(frame.phase==='count'||frame.done)playRaceCue(audio?.ctx,frame.done?'go':'count',effectsVolume);}
+ if(frame.done){startSequence=null;goUntil=clock+.85;document.body.dataset.racePresentation='';nextHudPaint=0;last=performance.now();}
+}
+function beginRaceArrival(result,credits){
+ clearRacePresentation();startGate.visible=false;const info=finishPresentation(session,result);
+ arrivalSequence={...info,time:0,credits:!!credits};document.body.dataset.racePresentation='arrival';
+ $('result').classList.add('hidden');$('hud').classList.add('hidden');$('raceTrack').textContent=mission.route+' · RESULTADO';
+ $('racePlayer').textContent='TEMPO · '+formatTime(info.elapsed);$('raceOpponent').textContent=mission.race?'CARGA · '+Math.round(run.cargo)+'%':'PAGAMENTO · '+money(result.net||0);
+ $('raceLights').hidden=true;$('raceMatchup').hidden=false;stageTruck(player,run);stageTruck(rival?.mesh,session.rival);roadStream?.update(run.s);infraStream?.update(run.s);
+ paintRaceOverlay('arrival',info.title,info.subtitle);$('racePresentation').dataset.success=String(info.success);playRaceCue(audio?.ctx,info.success?'win':'loss',effectsVolume);updateRaceArrival(0);
+}
+function updateRaceArrival(dt){
+ if(!arrivalSequence)return;arrivalSequence.time+=Math.max(0,dt);const focus=mission.race&&!arrivalSequence.success&&session.rival.s>=mission.length?rival?.mesh:player;
+ if(focus)raceCamera(focus===player?run.s:session.rival.s,focus.position,arrivalSequence.time/arrivalSequence.duration,'finish');
+ if(arrivalSequence.time>=arrivalSequence.duration)endRaceArrival();
+}
+function endRaceArrival(){
+ if(!arrivalSequence)return;const credits=arrivalSequence.credits;clearRacePresentation();$('result').classList.remove('hidden');if(credits)startCinematic('credits',restoreResultAfterCinema);
+}
+$('raceSkip').onclick=()=>{if(arrivalSequence)endRaceArrival();else if(startSequence){skipIntro(startSequence);updateRaceStart(0);}};
+
 function restoreResultAfterCinema(){if(mission?.expansion){buildEnvironment(routeFor(mission));roadStream?.update(run.s);night=!!mission.night;}mode='result';document.body.dataset.screen='drive';$('result').classList.remove('hidden');player.position.copy(point(run.s,run.x,.03));player.rotation.set(0,heading(run.s),0);applyLighting();}
 function startCinematic(kind,onFinish){
- if(cinematic)return;const scenes=kind==='intro'?INTRO_SCENES:CREDIT_SCENES;
+ if(cinematic)return;clearRacePresentation();startGate.visible=false;const scenes=kind==='intro'?INTRO_SCENES:CREDIT_SCENES;
  cinematic={kind,scenes,time:0,index:-1,onFinish};mode='cinematic';document.body.dataset.screen='cinematic';
  for(const id of ['home','garage','contractsPage','header','hud','brief','duelIntro','result'])$(id).classList.add('hidden');
  document.querySelector('.vignette').classList.add('hidden');finishGate.visible=false;cleanupTraffic();night=false;
@@ -539,7 +591,7 @@ const reducedMotion=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
 function cycleWipers(){wiperMode=wiperMode==='auto'?'on':wiperMode==='on'?'off':'auto';$('wiperToggle').textContent='LIMPADORES · '+({auto:'AUTO',on:'ON',off:'OFF'})[wiperMode];}
 $('wiperToggle').onclick=cycleWipers;
 function wipersActive(){return !reducedMotion?.matches&&(wiperMode==='on'||wiperMode==='auto'&&weatherKind==='rain'&&!inTunnel);}
-function cycleCamera(){if(mode!=='drive')return;cameraMode=(cameraMode+1)%3;document.body.dataset.camera=String(cameraMode);$('cameraToggle').textContent='CÂMERA · '+['EXTERNA','CABINE','ALTA'][cameraMode];if(cameraMode!==1){camera.up.set(0,1,0);player.visible=true;if(cockpit)cockpit.root.visible=false;} }
+function cycleCamera(){if(mode!=='drive'||startSequence)return;cameraMode=(cameraMode+1)%3;document.body.dataset.camera=String(cameraMode);$('cameraToggle').textContent='CÂMERA · '+['EXTERNA','CABINE','ALTA'][cameraMode];if(cameraMode!==1){camera.up.set(0,1,0);player.visible=true;if(cockpit)cockpit.root.visible=false;} }
 $('cameraToggle').onclick=cycleCamera;
 $('gpsToggle').onclick=()=>{const hidden=!$('gpsDetails').hidden;$('gpsDetails').hidden=hidden;$('gpsToggle').setAttribute('aria-expanded',String(!hidden));};
 function syncHudPreferences(){
@@ -568,12 +620,13 @@ function renderRoadStop(feedback=''){
  }
 }
 function openRoadStop(){
- if(mode!=='drive'||!availableStop(session))return;mode='roadstop';sounds?.pause();Object.keys(keys).forEach(k=>delete keys[k]);$('roadStopPanel').classList.remove('hidden');renderRoadStop();$('roadStopExit').focus();
+ if(mode!=='drive'||startSequence||!availableStop(session))return;mode='roadstop';sounds?.pause();Object.keys(keys).forEach(k=>delete keys[k]);$('roadStopPanel').classList.remove('hidden');renderRoadStop();$('roadStopExit').focus();
 }
 function closeRoadStop(){if(mode!=='roadstop')return;$('roadStopPanel').classList.add('hidden');mode='drive';last=performance.now();Object.keys(keys).forEach(k=>delete keys[k]);sounds?.start();}
 $('roadStopButton').onclick=openRoadStop;$('roadStopExit').onclick=closeRoadStop;
 function padInput(){const p=navigator.getGamepads?.()?.find(p=>p);if(!p)return {gas:false,brake:false,steer:0};for(const [i,action] of [[0,horn],[2,cycleCamera],[9,pause]]){if(p.buttons[i]?.pressed&&!previousPad[i]&&mode==='drive')action();previousPad[i]=!!p.buttons[i]?.pressed;}const steer=Math.abs(p.axes[0])>.15?p.axes[0]:0;return {gas:pedal((p.buttons[7]?.value-.15)/.85),brake:pedal((p.buttons[6]?.value-.15)/.85),steer};}
-function update(elapsed){const dt=Math.min(elapsed,.25);clock+=elapsed;if(festivalShow){festivalShow.arena.update(dt,reducedMotion?.matches);return;}if(mode==='drive'){
+function update(elapsed){const dt=Math.min(elapsed,.25);clock+=elapsed;if(festivalShow){festivalShow.arena.update(dt,reducedMotion?.matches);return;}if(mode==='result'&&arrivalSequence){updateRaceArrival(dt);return;}if(mode==='drive'){
+ if(startSequence){padInput();if(mode==='drive')updateRaceStart(dt);return;}if(goUntil&&clock>=goUntil){goUntil=0;$('racePresentation').classList.add('hidden');}
  const pad=padInput();let steer=(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0);steer=steer||pad.steer;if(mode!=='drive')return;
  advanceSession(session,{gas:keys.w||keys.arrowup||pad.gas,brake:keys.s||keys.arrowdown||pad.brake,steer,hard:keys[' ']},elapsed);
  for(let i=0;i<traffic.length;i++){const car=session.traffic[i],t=traffic[i];t.mesh.position.copy(point(car.s,car.x));t.mesh.rotation.set(pitchAt(car.s,activeRoute)*(car.direction<0?-1:1),heading(car.s)+(car.direction<0?Math.PI:0)-(car.indicator||0)*.06,0,'YXZ');t.update(car,Math.abs(car.s-run.s),graphicsQuality,fxGovernor.slow,night||inTunnel,dt,run.elapsed);}incidentScene?.update();
@@ -638,8 +691,8 @@ $('continue').onclick=()=>brief(CONTRACTS.find(c=>c.id===nextMission(save))||CON
 
  $('touchHorn').onclick=horn;
  $('helpBtn').onclick=()=>$('help').classList.remove('hidden');$('closeHelp').onclick=$('helpOk').onclick=()=>$('help').classList.add('hidden');$('pauseBtn').onclick=pause;$('resume').onclick=resume;$('abandon').onclick=()=>{save.fleet[save.selected].health=Math.max(15,run.health);persist();home();};
- window.addEventListener('hashchange',()=>{if(mode==='cinematic'||festivalShow){history.replaceState(null,'',pageHash(currentPage));return;}const target=pageFromHash(location.hash);if(mode==='drive'||mode==='paused'||mode==='roadstop'){pause();history.replaceState(null,'',pageHash(currentPage));return;}if(target!==currentPage)showPage(target,false);});
-window.addEventListener('keydown',e=>{if(mode==='drive'&&['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key))e.preventDefault();keys[e.key.toLowerCase()]=true;if(e.repeat)return;if(mode==='roadstop'){if(e.key==='Escape')closeRoadStop();return;}if(e.key.toLowerCase()==='e'&&mode==='drive'){openRoadStop();return;}if(festivalShow){if(e.key==='Escape')closeFestivalShow();return;}if(mode==='cinematic'){if(e.key==='Escape')endCinematic();return;}if(e.key.toLowerCase()==='c'&&mode==='drive')cycleCamera();if(e.key.toLowerCase()==='h'&&mode==='drive')horn();if(e.key.toLowerCase()==='v'&&mode==='drive')cycleWipers();if(e.key==='Escape'&&menuPanelOpen){closeMenuPanel();return;}if(e.key==='Escape'||e.key.toLowerCase()==='p'){if(mode==='drive')pause();else if(mode==='paused')resume();else if(e.key==='Escape'&&mode==='garage')showPage('home');}});window.addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);window.addEventListener('blur',()=>{Object.keys(keys).forEach(k=>delete keys[k]);pause();});document.addEventListener('visibilitychange',()=>{if(document.hidden){pause();music?.stop();}else if(['home','garage','contracts','festivalShow'].includes(mode))music?.start(festivalShow?.duel?'duel':'menu');});document.querySelectorAll('[data-key]').forEach(b=>{const reset=()=>keys[b.dataset.key]=false;b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);keys[b.dataset.key]=true;};b.onpointerup=b.onpointercancel=b.onlostpointercapture=reset;});addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
+ window.addEventListener('hashchange',()=>{if(mode==='cinematic'||festivalShow||arrivalSequence){history.replaceState(null,'',pageHash(currentPage));return;}const target=pageFromHash(location.hash);if(mode==='drive'||mode==='paused'||mode==='roadstop'){pause();history.replaceState(null,'',pageHash(currentPage));return;}if(target!==currentPage)showPage(target,false);});
+window.addEventListener('keydown',e=>{if(mode==='drive'&&['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key))e.preventDefault();keys[e.key.toLowerCase()]=true;if(e.repeat)return;if(arrivalSequence){if(e.key==='Escape'||e.key==='Enter')endRaceArrival();return;}if(startSequence&&mode==='drive'&&e.key==='Enter'){skipIntro(startSequence);updateRaceStart(0);return;}if(mode==='roadstop'){if(e.key==='Escape')closeRoadStop();return;}if(e.key.toLowerCase()==='e'&&mode==='drive'){openRoadStop();return;}if(festivalShow){if(e.key==='Escape')closeFestivalShow();return;}if(mode==='cinematic'){if(e.key==='Escape')endCinematic();return;}if(e.key.toLowerCase()==='c'&&mode==='drive')cycleCamera();if(e.key.toLowerCase()==='h'&&mode==='drive')horn();if(e.key.toLowerCase()==='v'&&mode==='drive')cycleWipers();if(e.key==='Escape'&&menuPanelOpen){closeMenuPanel();return;}if(e.key==='Escape'||e.key.toLowerCase()==='p'){if(mode==='drive')pause();else if(mode==='paused')resume();else if(e.key==='Escape'&&mode==='garage')showPage('home');}});window.addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);window.addEventListener('blur',()=>{Object.keys(keys).forEach(k=>delete keys[k]);pause();});document.addEventListener('visibilitychange',()=>{if(document.hidden){pause();music?.stop();}else if(['home','garage','contracts','festivalShow'].includes(mode))music?.start(festivalShow?.duel?'duel':'menu');});document.querySelectorAll('[data-key]').forEach(b=>{const reset=()=>keys[b.dataset.key]=false;b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);keys[b.dataset.key]=true;};b.onpointerup=b.onpointercancel=b.onlostpointercapture=reset;});addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
 // Read-only telemetry for repeatable checks and future playtests.
 window.cargaPesada={getState:()=>({mode,mission:mission?.id,run:run?{...run}:null,progress:{deliveries:save.deliveries,wins:save.wins,money:save.money},drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles})};
 
