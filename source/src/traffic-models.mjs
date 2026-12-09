@@ -23,6 +23,10 @@ export function createTrafficFactory(){
    for(const x of [-W*.34,W*.34])box(root,.30,.15,.05,head,x,large?1.05:.83,-L/2-.025);
    if(type==='ambulance'||type==='patrol'){box(root,W+.015,.20,L*.65,mat(type==='ambulance'?'#b54a48':'#415e82'),0,large?1.55:1.06,.1);}
   }
+  if(lod==='far'){
+   const axles=type==='bus'||type==='truck'?[-.34,.29,.40]:[-.32,.32],radius=['bus','truck'].includes(type)?.48:.36;
+   for(const z of axles)for(const x of [-W/2,W/2]){const g=wheelGeo.clone();geometries.add(g);const wheel=new THREE.Mesh(g,rubber);wheel.position.set(x,radius+.03,z*L);wheel.rotation.z=Math.PI/2;wheel.scale.set(radius,.22,radius);root.add(wheel);}
+  }
   // Collect only the merged results; mergeStatic disposes its source box geometry.
   const original=new Set();root.traverse(o=>{if(o.geometry)original.add(o.geometry)});mergeStatic(root);for(const g of original)geometries.delete(g);root.traverse(o=>{if(o.geometry)geometries.add(o.geometry);o.castShadow=false;});
   templates.set(key,root);return root;
@@ -32,8 +36,7 @@ export function createTrafficFactory(){
   root.name='traffic-'+type;root.add(near,far,detail);
   const axles=type==='bus'||type==='truck'?[-.34,.29,.40]:[-.32,.32],radius=['bus','truck'].includes(type)?.48:.36;
   for(const z of axles)for(const x of [-p.width/2,p.width/2]){const pivot=new THREE.Group();pivot.position.set(x,radius+.03,z*p.length);const wheel=new THREE.Mesh(wheelGeo,rubber);wheel.rotation.z=Math.PI/2;wheel.scale.set(radius,.22,radius);pivot.add(wheel);detail.add(pivot);wheels.push(pivot);}
-  // Far models retain simple static wheels as part of their silhouette.
-  for(const z of axles)for(const x of [-p.width/2,p.width/2]){const m=new THREE.Mesh(wheelGeo,rubber);m.position.set(x,radius+.03,z*p.length);m.rotation.z=Math.PI/2;m.scale.set(radius,.22,radius);far.add(m);}
+  // Far wheels are included in the shared merged template.
   for(const x of [-p.width*.34,p.width*.34]){rear.push(box(detail,.28,.15,.045,tail,x,p.height>2?1.03:.84,p.length/2+.03));signals.push(box(detail,.10,.12,.05,off,x+(x<0?-.18:.18),p.height>2?1.03:.84,p.length/2+.04));}
   if(['ambulance','patrol'].includes(type))for(const x of [-.43,.43])beacons.push(box(detail,.45,.12,.27,off,x,p.height+.065,0));
   let last='';return {mesh:root,update(car,distance,quality,slow,night,dt,time){

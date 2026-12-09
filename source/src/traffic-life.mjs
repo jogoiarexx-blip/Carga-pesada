@@ -23,7 +23,7 @@ export function planDriver(car,peers,player,route,incident=null){
  const ahead=peers.filter(o=>o.id!==car.id&&o.direction>0&&Math.abs(o.x-home)<2.4&&o.s>car.s&&o.s-car.s<75).sort((a,b)=>a.s-b.s)[0];
  const nearIncident=incident&&Math.abs(car.s-incident.s)<130;
  const straight=Math.abs(roadCurvature(car.s+25,route))<.0011&&Math.abs(roadCurvature(car.s+100,route))<.0011;
- if(car.direction<0)return {target:home,passing:false,passId:null,speed:-cruise};
+ if(car.direction<0){const safe=Math.sqrt(1.8/Math.max(.0001,Math.abs(roadCurvature(car.s-35,route))));return {target:home,passing:false,passId:null,speed:-Math.min(cruise,safe,nearIncident?10.5:Infinity)};}
  if(passing){
   const passed=peers.find(o=>o.id===passId),done=!passed||car.s>passed.s+(car.length+(passed.length||3.8))/2+12;
   const danger=!laneFree(car,opposite,peers.filter(o=>o.direction<0),player,3.5);
@@ -37,6 +37,7 @@ export function planDriver(car,peers,player,route,incident=null){
  const safe=Math.sqrt(1.8/Math.max(.0001,Math.abs(roadCurvature(car.s+35,route))));
  return {target,passing,passId,speed:Math.min(cruise,safe)};
 }
+export function driverSpeedStep(car,target,dt,enhanced){const p=enhanced?(DRIVER_STYLES[car.driver]||DRIVER_STYLES.normal):DRIVER_STYLES.normal,direction=car.direction<0?-1:1,delta=(target-car.speed)*direction;return car.speed+direction*clamp(delta,-p.brake*dt,p.accel*dt);}
 export function recycleDriver(car){car.x=car.homeLane??(car.direction<0?3.4:-3.4);car.laneTarget=car.x;car.passing=false;car.passId=null;car.indicator=0;car.braking=false;}
 export function incidentPlan(contract,route){
  if(contract.race||contract.length<950)return null;

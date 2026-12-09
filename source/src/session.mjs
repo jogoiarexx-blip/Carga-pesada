@@ -1,4 +1,4 @@
-import {identifyTraffic,trafficDimensions,planDriver,recycleDriver,incidentPlan,updateIncident} from './traffic-life.mjs';
+import {identifyTraffic,trafficDimensions,planDriver,driverSpeedStep,recycleDriver,incidentPlan,updateIncident} from './traffic-life.mjs';
 import {createRivalBrain,stepRivalBrain} from './rival-ai.mjs';
 import {updateSlipstream} from './arcade-driving.mjs';
 import {stepTrailer} from './drive-feel.mjs';
@@ -49,7 +49,7 @@ export function stepSession(session,input,dt=FIXED_STEP){
   const car=traffic[i],before={s:car.s,x:car.x},oldSpeed=car.speed;
   if(plans){const plan=plans[i];car.laneTarget=plan.target;car.passing=plan.passing;car.passId=plan.passId;car.targetSpeed=plan.speed;}
   const target=enhanced&&Number.isFinite(car.targetSpeed)?car.targetSpeed:trafficSpeed(snapshot[i],snapshot,route);
-  car.speed+=clamp(target-car.speed,-4*step,1.8*step);car.braking=Math.abs(car.speed)<Math.abs(oldSpeed)-.012;
+  car.speed=enhanced?driverSpeedStep(car,target,step,true):car.speed+clamp(target-car.speed,-4*step,1.8*step);car.braking=Math.abs(car.speed)<Math.abs(oldSpeed)-.012;
   if(enhanced){const gap=car.laneTarget-car.x;car.indicator=Math.abs(gap)>.12?Math.sign(gap):0;car.x+=clamp(gap,-1.8*step,1.8*step);}
   car.s+=car.speed*step;car.cooldown=Math.max(0,car.cooldown-step);
   let recycled=false;if(car.s<run.s-100){car.s=run.s+700+i*65;recycleDriver(car);car.targetSpeed=undefined;carPrevious[i]={s:car.s,x:car.x};recycled=true;}
