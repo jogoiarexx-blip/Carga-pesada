@@ -1,5 +1,6 @@
 import {createRivalBrain,stepRivalBrain} from './rival-ai.mjs';
 import {updateSlipstream} from './arcade-driving.mjs';
+import {stepTrailer} from './drive-feel.mjs';
 import {poseOf} from './motion.mjs';
 import {entryCheck,rivalProfile} from './progression.mjs';
 import {driveStep,clamp,sweptOverlap,trafficSpeed,crossingFraction,settlement,completeContract} from './core.mjs';
@@ -34,7 +35,7 @@ export function stepSession(session,input,dt=FIXED_STEP){
  const step=Math.min(dt,Math.max(0,contract.time-run.elapsed));
  if(step<=1e-9){end(session,false,'O prazo terminou. Experimente melhorar motor ou freios e escolher a melhor trajetória.');return;}
  driveStep(run,input,vehicle,parts,contract,step);
- if(vehicle.category==='tractor'){const target=clamp(Math.atan(roadSlope(run.s,route))-Math.atan(roadSlope(run.s-8,route))+(run.steering||0),-.45,.45);run.trailerYaw+=(target-run.trailerYaw)*(1-Math.exp(-step*Math.max(.5,Math.abs(run.speed)/7)));}
+ if(vehicle.category==='tractor')run.trailerYaw=stepTrailer(run,vehicle,route,step);
  session.hitCooldown=Math.max(0,session.hitCooldown-step);
  if(run.boost>0)run.boost=Math.max(0,run.boost-step);
  const snapshot=traffic.map(car=>({...car}));
