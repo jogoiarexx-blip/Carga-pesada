@@ -102,12 +102,6 @@ export function createWorkshopScene(){
   const x=-26+(i%3)*1.45,y=1.55+Math.floor(i/3)*.76;
   addBox(details,i%3===0?'yellow':i%3===1?'red':'slab',x,y,17.5+(i%2)*2,1.1,.65,1.3);
  }
- // Postes do elevador, fora da área de colisão do caminhão.
- for(const x of [-10.5,10.5])for(const z of [-9.2,9.2]){
-  addBox(details,'steel',x,2.45,z,.65,4.9,.72);
-  addBox(details,'yellow',x,4.95,z,.75,.24,.86);
-  addBox(details,'chrome',x+(x<0?.36:-.36),1,z,.55,.18,1.1);
- }
  for(const x of [-25,25])for(const z of [-24,28]){
   addBox(details,'steel',x,.52,z,1.5,.25,1.7);
   addBox(details,'yellow',x,1.1,z,.9,.9,.95);
@@ -124,6 +118,17 @@ export function createWorkshopScene(){
   const barrel=new THREE.Mesh(barrelGeo,materials.red);
   barrel.name='tambor-de-oleo';barrel.position.set(x,.75,z);details.add(barrel);
  }
+ // Keep the four lift posts at the end of their existing colour batches.
+ // This lets us omit the foreground post without another draw call.
+ const postBatches=root.userData.postBatches=[];
+ const posts=root.userData.posts=[];
+ // Postes do elevador, fora da área de colisão do caminhão.
+ for(const x of [-10.5,10.5])for(const z of [-9.2,9.2]){
+  posts.push({x,z});
+  addBox(details,'steel',x,2.45,z,.65,4.9,.72);
+  addBox(details,'yellow',x,4.95,z,.75,.24,.86);
+  addBox(details,'chrome',x+(x<0?.36:-.36),1,z,.55,.18,1.1);
+ }
  // Instanciamento: um único draw call por cor e por área.
  const dummy=new THREE.Object3D(),unit=new THREE.BoxGeometry(1,1,1);
  for(const [id,batch] of batches){
@@ -133,6 +138,15 @@ export function createWorkshopScene(){
    dummy.position.set(x,y,z);dummy.scale.set(w,h,d);dummy.rotation.set(0,0,0);
    dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix);
   });
+  if(['detail:steel','detail:yellow','detail:chrome'].includes(id)){
+   const start=mesh.count-posts.length;
+   const matrices=posts.map((_,i)=>{
+    const saved=new THREE.Matrix4();
+    mesh.getMatrixAt(start+i,saved);
+    return saved;
+   });
+   postBatches.push({mesh,start,matrices});
+  }
   mesh.instanceMatrix.needsUpdate=true;batch.parent.add(mesh);
   if(id==='structure:wallSide')root.userData.sideWall=mesh;
   if(id==='structure:wallBack')root.userData.backWall=mesh;
@@ -336,6 +350,18 @@ export function updateWorkshopService(root,dt){
 export function updateWorkshopCameraOcclusion(root,cameraPosition){
  if(!root||!cameraPosition)return;
  const localX=cameraPosition.x-root.position.x,localZ=cameraPosition.z-root.position.z;
+ const {posts,postBatches}=root.userData;
+ // The truck is centred in the bay. Hide a post only when looking across
+ // its corner from outside the lift, and restore it when orbiting back.
+ const foreground=posts.findIndex(p=>localX*Math.sign(p.x)>Math.abs(p.x)-.6&&localZ*Math.sign(p.z)>Math.abs(p.z)-.6);
+ if(foreground!==root.userData.foreground){
+  for(const {mesh,start,matrices} of postBatches){
+   mesh.count=start;
+   matrices.forEach((matrix,i)=>{if(i!==foreground)mesh.setMatrixAt(mesh.count++,matrix);});
+   mesh.instanceMatrix.needsUpdate=true;
+  }
+  root.userData.foreground=foreground;
+ }
  if(root.userData.sideWall)root.userData.sideWall.visible=localX>-30.7;
  if(root.userData.backWall)root.userData.backWall.visible=localZ>-42;
 }

@@ -1,4 +1,5 @@
-import {skyManager} from './texture-manager.mjs';
+import {setTruckDetail} from './truck-surfaces.mjs';
+import {skyManager,disposeFleetTextures} from './texture-manager.mjs';
 import {createSuspension,updateSuspension,trailerTarget} from './drive-feel.mjs';
 import {weatherFor,weatherVisual,createWeatherOverlay,createFxGovernor,updateFxGovernor} from './drive-weather.mjs';
 import {createTrafficFactory,createIncidentScene} from './traffic-models.mjs';
@@ -60,10 +61,14 @@ let introShownThisSession=false;
 let startSequence=null,arrivalSequence=null,goUntil=0;
 let night=false,festivalShow=null,weatherKind='clear',wiperMode='auto',weatherFx=null,suspension=createSuspension(),fxGovernor=createFxGovernor();
 const keys={}, scene=new THREE.Scene();scene.background=new THREE.Color('#a6bbb0');scene.fog=new THREE.FogExp2('#a6bbb0',.0019);
-let renderer;try{renderer=new THREE.WebGLRenderer({canvas:$('world'),alpha:true,antialias:true,powerPreference:'high-performance'});}catch(e){const replacement=document.createElement('canvas');replacement.id='world';replacement.setAttribute('aria-label','Mundo 3D de Carga Pesada, renderização compatível');$('world').replaceWith(replacement);renderer=new CompatibilityRenderer(replacement);document.querySelector('.build').textContent='v0.56';}
+let renderer;try{renderer=new THREE.WebGLRenderer({canvas:$('world'),alpha:true,antialias:true,powerPreference:'high-performance'});}catch(e){const replacement=document.createElement('canvas');replacement.id='world';replacement.setAttribute('aria-label','Mundo 3D de Carga Pesada, renderização compatível');$('world').replaceWith(replacement);renderer=new CompatibilityRenderer(replacement);document.querySelector('.build').textContent='v0.57';}
 let workshopScene=null;
 let graphicsQuality='balanced';try{graphicsQuality=normalizeGraphicsQuality(localStorage.getItem('carga-pesada-graphics'));}catch{}
-function applyGraphicsQuality(){renderer.setPixelRatio(graphicsPixelRatio(graphicsQuality,devicePixelRatio));renderer.setSize(innerWidth,innerHeight);if(workshopScene)setWorkshopQuality(workshopScene,graphicsQuality);}
+window.addEventListener('pagehide',event=>{if(!event.persisted)disposeFleetTextures();});
+function applyGraphicsQuality(){
+ setTruckDetail(player,graphicsQuality);
+ setTruckDetail(rival?.mesh,graphicsQuality);
+ renderer.setPixelRatio(graphicsPixelRatio(graphicsQuality,devicePixelRatio));renderer.setSize(innerWidth,innerHeight);if(workshopScene)setWorkshopQuality(workshopScene,graphicsQuality);}
 applyGraphicsQuality();renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.15;
 scene.environment=studioEnvironment();
 const camera=new THREE.PerspectiveCamera(48,innerWidth/innerHeight,.3,650);const hemi=new THREE.HemisphereLight('#f5e9bd','#3a6252',2.3);scene.add(hemi);const sun=new THREE.DirectionalLight('#ffdda5',3.1);sun.position.set(-40,65,50);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);sun.shadow.camera.left=-45;sun.shadow.camera.right=45;sun.shadow.camera.top=50;sun.shadow.camera.bottom=-50;sun.shadow.normalBias=.04;scene.add(sun);scene.add(sun.target);
@@ -117,7 +122,7 @@ if(route.id==='porto'){
 }
 if(route.id==='circuito'){for(let d=50;d<route.length;d+=65)for(const side of [-1,1]){const marker=new THREE.Group();marker.position.copy(point(d,side*9.4));marker.rotation.y=heading(d);box(.4,.7,5,d%130?'#e4cc9b':'#a9543d',marker,0,.35,0);environment.add(marker);}}
 }
-function makeTruck(v,color,race=false,bodyId){return buildTruck(v,color,bodyId);}
+function makeTruck(v,color,race=false,bodyId){return buildTruck(v,color,bodyId,graphicsQuality);}
 function clearCockpit(){cabinMirrors?.dispose();cabinMirrors=null;cockpit?.dispose();cockpit=null;camera.up.set(0,1,0);if(player)player.visible=true;}
 function replacePlayer(vehicleId=save.selected,bodyId){
  clearCockpit();

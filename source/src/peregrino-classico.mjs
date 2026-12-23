@@ -5,7 +5,7 @@ import * as THREE from './vendor/three.module.js';
 export function buildPeregrinoCab({cab,box,profile,rod,paint,chrome,black,glass,lamp,orange,finish}) {
  const tireRubber=finish({color:'#1b2021',roughness:.90});
  const dark=finish({color:'#202a30',metalness:.16,roughness:.63});
- const grille=finish({color:'#1b252a',metalness:.25,roughness:.63});
+ const grille=finish({color:'#1b252a',metalness:.25,roughness:.63},'radiator');
  const brushed=finish({color:'#aab3ad',metalness:.62,roughness:.36});
  const polished=finish({color:'#d3d9d5',metalness:.84,roughness:.21});
  const smoked=finish({color:'#4b7885',metalness:.08,roughness:.21,transparent:true,opacity:.92,clearcoat:.4});

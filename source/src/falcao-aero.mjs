@@ -5,7 +5,7 @@ import * as THREE from './vendor/three.module.js';
 // Nenhuma peça altera colisão, física, encaixes da carreta ou dados salvos.
 export function buildFalcaoCab({cab,box,profile,rod,paint,chrome,black,glass,lamp,orange,finish}){
  const shadow=finish({color:'#14232c',metalness:.18,roughness:.65});
- const grille=finish({color:'#283e4a',metalness:.35,roughness:.59});
+ const grille=finish({color:'#283e4a',metalness:.35,roughness:.59},'radiator');
  const brushed=finish({color:'#a3b4ba',metalness:.62,roughness:.34});
  const shiny=finish({color:'#d4dfe1',metalness:.79,roughness:.24});
  const smoked=finish({color:'#547986',metalness:.06,roughness:.19,transparent:true,opacity:.91,clearcoat:.44});

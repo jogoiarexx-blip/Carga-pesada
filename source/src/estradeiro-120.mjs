@@ -3,7 +3,7 @@ import * as THREE from './vendor/three.module.js';
 // Estradeiro 120: caminhão rígido médio com cabine mais realista e acabamento utilitário.
 export function buildEstradeiroCab({cab,box,profile,rod,paint,chrome,black,glass,lamp,orange,finish}){
  const seal=finish({color:'#10181c',roughness:.84});
- const grille=finish({color:'#314448',metalness:.22,roughness:.67});
+ const grille=finish({color:'#314448',metalness:.22,roughness:.67},'radiator');
  const bodyShadow=finish({color:'#2e555d',metalness:.12,roughness:.58});
  const steel=finish({color:'#909894',metalness:.55,roughness:.37});
  const darkGlass=finish({color:'#7998a2',metalness:.08,roughness:.2,transparent:true,opacity:.92,clearcoat:.4});

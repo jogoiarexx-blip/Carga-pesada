@@ -1,4 +1,4 @@
-// REV33 — materiais retro eficientes para toda a frota.
+import {applySurface} from './truck-surfaces.mjs';
 // Cada instância de caminhão possui seu cache. Nunca compartilhe materiais mutáveis
 // entre veículos: o jogador pode repintar um caminhão e descartar outro.
 import * as THREE from './vendor/three.module.js';
@@ -25,7 +25,7 @@ export function createTruckMaterialSet(vehicle,paintColor){
   const source={...params};
   const brightness=(source.color instanceof THREE.Color)?source.color:undefined;
   if(role==='paint'){
-   Object.assign(opts,{color:safeColor(source.color,paintColor),metalness:.17,roughness:.55});
+   Object.assign(opts,{color:safeColor(source.color,paintColor),metalness:.29,roughness:.48});
   }else if(role==='cargo'){
    Object.assign(opts,{color:safeColor(source.color,style.cargo),metalness:.10,roughness:.65});
   }else if(role==='doors'){
@@ -33,17 +33,17 @@ export function createTruckMaterialSet(vehicle,paintColor){
   }else if(role==='glass'){
    // O vidro é aplicado à frente de uma cabine sólida: transparência/transmission
    // dariam sobreposição e overdraw. Tinta opaca é mais legível no mobile.
-   Object.assign(opts,{color:style.glass,metalness:.07,roughness:.24,flatShading:false,depthWrite:true,transparent:false});
+   Object.assign(opts,{color:style.glass,metalness:.18,roughness:.16,flatShading:false,depthWrite:true,transparent:false});
   }else if(role==='chrome'){
-   Object.assign(opts,{color:safeColor(source.color,style.steel),metalness:.83,roughness:.24,flatShading:false});
+   Object.assign(opts,{color:safeColor(source.color,style.steel),metalness:.88,roughness:.19,flatShading:false});
   }else if(role==='brushed'){
-   Object.assign(opts,{color:safeColor(source.color,style.steel),metalness:.67,roughness:.40,flatShading:false});
-  }else if(role==='rubber'){
-   Object.assign(opts,{color:safeColor(source.color,'#171c1e'),metalness:0,roughness:.93});
-  }else if(role==='grille'){
+   Object.assign(opts,{color:safeColor(source.color,style.steel),metalness:.62,roughness:.39,flatShading:false});
+  }else if(role==='rubber'||role==='trim'){
+   Object.assign(opts,{color:safeColor(source.color,'#252a2c'),metalness:0,roughness:.93});
+  }else if(role==='grille'||role==='radiator'){
    Object.assign(opts,{color:safeColor(source.color,'#243239'),metalness:.22,roughness:.71});
   }else if(role==='light'){
-   Object.assign(opts,{color:safeColor(source.color,'#e3aa54'),emissive:source.emissive||'#38210e',emissiveIntensity:clamp(source.emissiveIntensity??.10,0,.24),roughness:.43,metalness:0});
+   Object.assign(opts,{color:safeColor(source.color,'#e3aa54'),emissive:source.emissive||'#38210e',emissiveIntensity:clamp(source.emissiveIntensity??.10,0,.24),roughness:.26,metalness:.08});
   }else if(role==='tarp'){
    Object.assign(opts,{color:style.tarp,metalness:0,roughness:.88});
   }else{
@@ -52,6 +52,7 @@ export function createTruckMaterialSet(vehicle,paintColor){
   const key=JSON.stringify([role,opts]);
   if(cache.has(key))return cache.get(key);
   const material=new THREE.MeshStandardMaterial(opts);
+  applySurface(material,role);
   material.name='REV33/'+role+'/'+vehicle?.id;
   material.userData={...material.userData,truckRole:role,truckId:vehicle?.id};
   if(brightness&&role==='paint')material.color.copy(brightness);
@@ -65,7 +66,7 @@ export function createTruckMaterialSet(vehicle,paintColor){
   if(p.emissive)return make('light',p);
   if((p.metalness??0)>=.72)return make('chrome',p);
   if((p.metalness??0)>=.42)return make('brushed',p);
-  if((p.roughness??0)>=.85&&(p.metalness??0)<.10)return make('rubber',p);
+  if((p.roughness??0)>=.85&&(p.metalness??0)<.10)return make('trim',p);
   if((p.metalness??0)>=.16&&(p.roughness??0)>=.58)return make('grille',p);
   return make('detail',p);
  };
@@ -83,6 +84,7 @@ export function createTruckMaterialSet(vehicle,paintColor){
   orange:make('light',{color:'#df9d43',emissive:'#3d2207',emissiveIntensity:.11}),
   tarp:make('tarp'),
   finish,
+  values:()=>cache.values(),
   materialCount:()=>cache.size,
   disposeUnused:used=>{for(const [key,material] of cache)if(!used.has(material)){material.dispose();cache.delete(key);}}
 

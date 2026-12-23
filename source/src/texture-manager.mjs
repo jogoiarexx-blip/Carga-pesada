@@ -58,3 +58,21 @@ export function skyManager(loader,scene,base){
  }
  return {show,clear};
 }
+
+// Only fixed, immutable fleet surfaces belong here. Paint colours, user artwork
+// and material instances have shorter lifetimes and never enter this pool.
+const fleetMaps=new Map();
+const sharedMaps=new WeakSet();
+export function fleetTexture(key,create){
+ if(!fleetMaps.has(key)){
+  const texture=create();
+  fleetMaps.set(key,texture);
+  sharedMaps.add(texture);
+ }
+ return fleetMaps.get(key);
+}
+export function isFleetTexture(texture){return sharedMaps.has(texture);}
+export function disposeFleetTextures(){
+ for(const texture of fleetMaps.values())texture.dispose();
+ fleetMaps.clear();
+}

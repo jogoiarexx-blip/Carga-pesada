@@ -6,8 +6,8 @@ import * as THREE from './vendor/three.module.js';
 export function buildRochedoCab({cab,box,profile,rod,paint,chrome,black,glass,lamp,orange,finish}) {
  const gasket=finish({color:'#101b20',roughness:.87});
  const grill=finish({color:'#25343b',metalness:.25,roughness:.63});
- const mesh=finish({color:'#121d21',metalness:.28,roughness:.75});
- const brushed=finish({color:'#9aa6a6',metalness:.72,roughness:.37});
+ const mesh=finish({color:'#121d21',metalness:.28,roughness:.75},'radiator');
+ const brushed=finish({color:'#9aa6a6',metalness:.72,roughness:.37},'brushed');
  const window=finish({color:'#36616b',metalness:.18,roughness:.17,clearcoat:.52,transparent:true,opacity:.91,depthWrite:false});
  const darkPaint=finish({color:'#536569',metalness:.35,roughness:.55});
  const orangeLight=finish({color:'#d88d3a',roughness:.35,emissive:'#4a2505',emissiveIntensity:.22});

@@ -9,11 +9,14 @@ import {buildRochedoCab,detailRochedoAxles} from './rochedo-160.mjs';
 import {buildPeregrinoCab,detailPeregrinoChassis} from './peregrino-classico.mjs';
 import {buildFalcaoCab,detailFalcaoChassis} from './falcao-aero.mjs';
 import {buildImperadorCab,detailImperadorChassis} from './imperador-frontal.mjs';
-export function buildTruck(vehicle,color,bodyId){
+import {mapTruckBox,shadeCab,setTruckDetail} from './truck-surfaces.mjs';
+export function buildTruck(vehicle,color,bodyId,quality='balanced'){
  const v=configuredVehicle(vehicle,bodyId),layout=vehicleLayout(v),root=new THREE.Group();root.name=v.name;
  const materials=createTruckMaterialSet(v,color),{paint,cargo:white,doors:doorPaint,black,chrome,glass,rubber,lamp,red,orange,finish}=materials;
  const wheels=[],frontWheels=[],axles=[];root.userData={spec:v,paint,materials,wheels,frontWheels,layout,trailer:null};
- function box(parent,w,h,d,m,x=0,y=0,z=0,name=''){const o=new THREE.Mesh(['baú fechado','fueiros e laterais'].includes(name)?new THREE.BoxGeometry(w,h,d,2,Math.ceil(h/.45),Math.ceil(d/.5)):name&&Math.min(w,h,d)>.12?bevelBox(w,h,d,.035):new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;o.name=name;parent.add(o);return o;}
+ function box(parent,w,h,d,m,x=0,y=0,z=0,name=''){const o=new THREE.Mesh(['baú fechado','fueiros e laterais'].includes(name)?new THREE.BoxGeometry(w,h,d,2,Math.ceil(h/.45),Math.ceil(d/.5)):name&&Math.min(w,h,d)>.12?bevelBox(w,h,d,.035):new THREE.BoxGeometry(w,h,d),m);
+  mapTruckBox(o.geometry,m.userData.truckRole,w,h,d);
+  o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;o.name=name;parent.add(o);return o;}
  function profile(parent,points,width,m,name=''){const shape=new THREE.Shape(points.map(([z,y])=>new THREE.Vector2(-z,y)));const geometry=new THREE.ExtrudeGeometry(shape,{depth:width,bevelEnabled:true,bevelSegments:1,bevelSize:.018,bevelThickness:.018,steps:1});geometry.rotateY(Math.PI/2);geometry.translate(-width/2,0,0);const mesh=new THREE.Mesh(geometry,m);mesh.name=name;mesh.castShadow=true;mesh.receiveShadow=true;parent.add(mesh);return mesh;}
  function cylinder(parent,radius,length,m,x,y,z){const o=new THREE.Mesh(new THREE.CylinderGeometry(radius,radius,length,16),m);o.rotation.z=Math.PI/2;o.position.set(x,y,z);o.castShadow=true;parent.add(o);return o;}
  function rod(parent,a,b,r=.025,m=chrome){const delta=b.clone().sub(a),o=new THREE.Mesh(new THREE.CylinderGeometry(r,r,delta.length(),5),m);o.position.copy(a).add(b).multiplyScalar(.5);o.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),delta.normalize());parent.add(o);return o;}
@@ -107,7 +110,10 @@ export function buildTruck(vehicle,color,bodyId){
  if(v.id==='peregrino')detailPeregrinoChassis({root,wheels,layout,box,finish,chrome,black,rubber});
  if(v.id==='falcao')detailFalcaoChassis({root,wheels,layout,box,finish,chrome,black,rubber});
  if(v.id==='imperador')detailImperadorChassis({root,wheels,layout,box,finish,chrome,black,rubber});
- root.userData.wheelRadius=heavy?.66:.58;root.userData.fit=truckFit(v);root.userData.axles=axles;root.userData.body=v.body;root.userData.components=[];root.traverse(o=>{if(o.name)root.userData.components.push(o.name);});for(const wheel of wheels)mergeStatic(wheel);mergeFactoryRear(factoryRearLights);mergeFactoryRear(factoryRearBumper);if(root.userData.trailer)mergeStatic(root.userData.trailer);mergeStatic(root);return root;
+ root.userData.wheelRadius=heavy?.66:.58;root.userData.fit=truckFit(v);root.userData.axles=axles;root.userData.body=v.body;root.userData.components=[];root.traverse(o=>{if(o.name)root.userData.components.push(o.name);});for(const wheel of wheels)mergeStatic(wheel);mergeFactoryRear(factoryRearLights);mergeFactoryRear(factoryRearBumper);if(root.userData.trailer)mergeStatic(root.userData.trailer);mergeStatic(root);
+ for(const part of root.children)if(part.material===paint)shadeCab(part.geometry);
+ setTruckDetail(root,quality);
+ return root;
 }
 export function animateTruck(model,steering,speed,dt,trailerYaw=0){for(const wheel of model.userData.wheels)wheel.rotation.x-=speed*Math.max(0,dt)/(wheel.userData.radius||model.userData.wheelRadius||.64);for(const pivot of model.userData.frontWheels)pivot.rotation.y=-steering;if(model.userData.trailer)model.userData.trailer.rotation.y=trailerYaw;}
 export function disposeTruck(model){model.userData.disposed=true;const used=new Set();model.traverse(o=>{if(o.material)for(const m of Array.isArray(o.material)?o.material:[o.material])used.add(m);});model.userData.materials?.disposeUnused(used);releaseTrees([model]);}

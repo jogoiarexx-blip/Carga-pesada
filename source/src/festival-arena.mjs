@@ -44,7 +44,7 @@ export function createFestivalArena({kind='luzes',quality='balanced',vehicle,tru
  for(let i=0;i<plan.lights;i++){dummy.position.set(i%2?17.8:-17.8,1.2,-27+Math.floor(i/2)*54/Math.max(1,plan.lights/2-1));dummy.scale.set(.34,.34,.34);dummy.updateMatrix();lamps.setMatrixAt(i,dummy.matrix);}
  lamps.instanceMatrix.needsUpdate=true;lamps.computeBoundingSphere();root.add(lamps);
  const podium=box(0,.08,0,9,.16,20,plan.venue.accent);podium.visible=false;
- function addModel(base,color,body,settings,x){const m=buildTruck(base,color,body);m.position.set(x,.04,0);scene.add(m);models.push(m);decorate(m,settings);}
+ function addModel(base,color,body,settings,x){const m=buildTruck(base,color,body,quality);m.position.set(x,.04,0);scene.add(m);models.push(m);decorate(m,settings);}
  addModel(vehicle,truck.color||vehicle.color,truck.body,truck.decoration,0);
  plan.rivals.forEach((r,i)=>addModel(VEHICLES.find(v=>v.id===r.vehicleId),r.color,undefined,rivalDecoration(r.name,isNight),i===0?-12:12));
  let elapsed=0,disposed=false,view=0,parade=false,award=false;

@@ -4,11 +4,11 @@ import * as THREE from './vendor/three.module.js';
 // Preserva dimensões, encaixes de acessórios, economia e saves existentes.
 export function buildAuroraCab({cab,box,profile,rod,paint,chrome,black,glass,lamp,orange,finish}){
  const seal=finish({color:'#101c21',roughness:.82});
- const grille=finish({color:'#28383b',metalness:.22,roughness:.69});
+ const grille=finish({color:'#28383b',metalness:.22,roughness:.69},'radiator');
  const steel=finish({color:'#818d8b',metalness:.48,roughness:.51});
  const warm=finish({color:'#dfaa65',metalness:.28,roughness:.54});
- const lightGlass=finish({color:'#8daab1',metalness:.06,roughness:.23,transparent:true,opacity:.93,clearcoat:.43});
- const backWindow=finish({color:'#243f4c',metalness:.28,roughness:.28});
+ const lightGlass=lamp;
+ const backWindow=glass;
  const tyreBlack=finish({color:'#101619',roughness:.9});
  const bolt=finish({color:'#b2b6a9',metalness:.52,roughness:.35});
 

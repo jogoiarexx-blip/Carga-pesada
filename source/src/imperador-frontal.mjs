@@ -8,7 +8,7 @@ export function buildImperadorCab({cab,box,profile,rod,paint,chrome,black,glass,
  const brushed=finish({color:'#899a9d',metalness:.65,roughness:.32});
  const glassTint=finish({color:'#547c8d',metalness:.07,roughness:.23,transparent:true,opacity:.91,clearcoat:.44});
  const rubber=finish({color:'#151b1e',roughness:.91});
- const inset=finish({color:'#314650',metalness:.27,roughness:.57});
+ const inset=finish({color:'#314650',metalness:.27,roughness:.57},'radiator');
 
  // Proporções de caminhão pesado europeu/brasileiro com cabine avançada.
  // O conjunto ocupa só 3,27 m atrás da frente, deixando folga até o semirreboque.
