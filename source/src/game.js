@@ -1,3 +1,4 @@
+import {skyManager} from './texture-manager.mjs';
 import {createSuspension,updateSuspension,trailerTarget} from './drive-feel.mjs';
 import {weatherFor,weatherVisual,createWeatherOverlay,createFxGovernor,updateFxGovernor} from './drive-weather.mjs';
 import {createTrafficFactory,createIncidentScene} from './traffic-models.mjs';
@@ -59,7 +60,7 @@ let introShownThisSession=false;
 let startSequence=null,arrivalSequence=null,goUntil=0;
 let night=false,festivalShow=null,weatherKind='clear',wiperMode='auto',weatherFx=null,suspension=createSuspension(),fxGovernor=createFxGovernor();
 const keys={}, scene=new THREE.Scene();scene.background=new THREE.Color('#a6bbb0');scene.fog=new THREE.FogExp2('#a6bbb0',.0019);
-let renderer;try{renderer=new THREE.WebGLRenderer({canvas:$('world'),alpha:true,antialias:true,powerPreference:'high-performance'});}catch(e){const replacement=document.createElement('canvas');replacement.id='world';replacement.setAttribute('aria-label','Mundo 3D de Carga Pesada, renderização compatível');$('world').replaceWith(replacement);renderer=new CompatibilityRenderer(replacement);document.querySelector('.build').textContent='v0.55';}
+let renderer;try{renderer=new THREE.WebGLRenderer({canvas:$('world'),alpha:true,antialias:true,powerPreference:'high-performance'});}catch(e){const replacement=document.createElement('canvas');replacement.id='world';replacement.setAttribute('aria-label','Mundo 3D de Carga Pesada, renderização compatível');$('world').replaceWith(replacement);renderer=new CompatibilityRenderer(replacement);document.querySelector('.build').textContent='v0.56';}
 let workshopScene=null;
 let graphicsQuality='balanced';try{graphicsQuality=normalizeGraphicsQuality(localStorage.getItem('carga-pesada-graphics'));}catch{}
 function applyGraphicsQuality(){renderer.setPixelRatio(graphicsPixelRatio(graphicsQuality,devicePixelRatio));renderer.setSize(innerWidth,innerHeight);if(workshopScene)setWorkshopQuality(workshopScene,graphicsQuality);}
@@ -68,7 +69,7 @@ scene.environment=studioEnvironment();
 const camera=new THREE.PerspectiveCamera(48,innerWidth/innerHeight,.3,650);const hemi=new THREE.HemisphereLight('#f5e9bd','#3a6252',2.3);scene.add(hemi);const sun=new THREE.DirectionalLight('#ffdda5',3.1);sun.position.set(-40,65,50);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);sun.shadow.camera.left=-45;sun.shadow.camera.right=45;sun.shadow.camera.top=50;sun.shadow.camera.bottom=-50;sun.shadow.normalBias=.04;scene.add(sun);scene.add(sun.target);
 const mat=(color,roughness=1)=>new THREE.MeshStandardMaterial({color,roughness,flatShading:true});const mats={road:mat('#596560'),shoulder:mat('#b6a582'),grass:mat('#788b60'),stripe:mat('#ded4a0'),bark:mat('#65543f'),leaf:mat('#536c46'),metal:mat('#9ca9a0',.35),dark:mat('#1d3030'),glass:mat('#456964',.25),rubber:mat('#202826'),lamp:mat('#f8d184')};
 function box(w,h,d,m,parent,x=0,y=0,z=0){const mesh=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),typeof m==='string'?mat(m):m);mesh.position.set(x,y,z);mesh.castShadow=true;mesh.receiveShadow=true;parent.add(mesh);return mesh;}
-const skyImages={};const skyLoader=new THREE.TextureLoader();for(const region of ['vale','porto','ipes','circuito'])for(const time of ['dia','noite'])skyImages[region+'-'+time]=skyLoader.load(new URL('assets/fundo-'+region+'-'+time+'.svg',document.baseURI).href);
+const skies=skyManager(new THREE.TextureLoader(),scene,document.baseURI);
 let activeRoute=ROUTES.ipes,roadStream=null,infraStream=null,cockpit=null,cabinMirrors=null,inTunnel=false;
 let mirrorEnabled=true,hudCompact=false,gpsTarget='finish',gpsOptionsKey='';
 try{mirrorEnabled=localStorage.getItem('carga-pesada-mirrors')!=='off';hudCompact=localStorage.getItem('carga-pesada-hud')==='compact';}catch{}
@@ -142,13 +143,14 @@ function applyLighting(){
  environment.traverse(o=>{if(o.name==='route-sun')o.visible=!night&&(!onRoad||weatherKind==='clear');});
  if(mode==='garage')scene.fog.color.set('#a8b8ad');
  if(mode==='drive'||mode==='paused'||mode==='result'){
-  scene.background=skyImages[(activeRoute.baseId||activeRoute.id)+'-'+(night?'noite':'dia')]||new THREE.Color(activeRoute.sky);
+  if(weatherKind==='clear'||!atmos.sky)skies.show(activeRoute.baseId||activeRoute.id,night,new THREE.Color(activeRoute.sky));
+  else skies.clear();
   scene.fog.color.set(atmos.sky||(night?'#0a1c2d':activeRoute.sky));
   if(weatherKind!=='clear'&&atmos.sky)scene.background=new THREE.Color(atmos.sky);
   renderer.palette={sky:atmos.sky||(night?'#071624':activeRoute.sky),grass:night?'#253a31':activeRoute.grass};
  }
 }
-function menuStage(on){environment.visible=!on;configureWorkshopScene(on&&mode==='garage');scene.background=on?null:new THREE.Color(activeRoute.sky);applyLighting();}
+function menuStage(on){if(on)skies.clear();environment.visible=!on;configureWorkshopScene(on&&mode==='garage');scene.background=on?null:new THREE.Color(activeRoute.sky);applyLighting();}
 
 function cleanupTraffic(){traffic.forEach(t=>scene.remove(t.mesh));traffic=[];trafficFactory?.dispose();trafficFactory=null;incidentScene?.dispose();incidentScene=null;renderer.colors?.clear();if(rival){scene.remove(rival.mesh);disposeTruck(rival.mesh);rival=null;}}
 function showPage(page,updateHash=true){
@@ -577,7 +579,7 @@ function startCinematic(kind,onFinish){
  cinematic={kind,scenes,time:0,index:-1,onFinish};mode='cinematic';document.body.dataset.screen='cinematic';
  for(const id of ['home','garage','contractsPage','header','hud','brief','duelIntro','result'])$(id).classList.add('hidden');
  document.querySelector('.vignette').classList.add('hidden');finishGate.visible=false;cleanupTraffic();night=false;
- buildEnvironment(ROUTES.ipes);environment.visible=true;replacePlayer();applyLighting();scene.background=skyImages['ipes-dia']||new THREE.Color(ROUTES.ipes.sky);scene.fog.color.set(ROUTES.ipes.sky);
+ buildEnvironment(ROUTES.ipes);environment.visible=true;replacePlayer();applyLighting();skies.show('ipes',false,new THREE.Color(ROUTES.ipes.sky));scene.fog.color.set(ROUTES.ipes.sky);
  $('cinematic').classList.remove('hidden');$('cinematic').focus({preventScroll:true});renderCinematicCaption();
 }
 function endCinematic(){if(!cinematic)return;const done=cinematic.onFinish;cinematic=null;$('cinematic').classList.add('hidden');done();}

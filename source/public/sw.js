@@ -1,12 +1,12 @@
-/* Carga Pesada v0.55 - recursos do jogo disponíveis offline após o primeiro acesso. */
-const CACHE='carga-pesada-offline-v0.55-largada-chegada';
+/* Carga Pesada v0.56 - recursos do jogo disponíveis offline após o primeiro acesso. */
+const CACHE='carga-pesada-offline-v0.56-texturas';
 const PREFIX='carga-pesada-offline-';
 const CORE=[
   './','./index.html','./manifest.webmanifest','./icons/carga-pesada.svg',
   './assets/oficina-farol-v06.png',
   ...['motor','buzina','colisao'].map(name=>'./assets/audio/'+name+'.ogg'),
   ...['aguia','lobo-v2','onca','arara-v2'].map(name=>'./assets/artes/'+name+'.webp'),
-  ...['ipes','porto','vale','circuito'].flatMap(region=>['dia','noite'].map(time=>'./assets/fundo-'+region+'-'+time+'.svg'))
+  ...['ipes','porto'].flatMap(region=>['dia','noite'].map(time=>'./assets/fundo-'+region+'-'+time+'.svg'))
 ];
 const scoped=relative=>new URL(relative,self.registration.scope).href;
 
