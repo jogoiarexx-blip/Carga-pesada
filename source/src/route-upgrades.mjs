@@ -17,10 +17,21 @@ export function upcomingInfrastructure(s,route,length=route.length){return infra
 export function tunnelAt(s,route){return infrastructure(route).some(p=>p.kind==='tunnel'&&Math.abs(s-p.s)<p.length/2);}
 export function asphaltPixels(size=128){
  const n=Math.max(16,Math.min(128,Math.floor(size))),data=new Uint8Array(n*n*4);let seed=34851;
- for(let y=0;y<n;y++)for(let x=0;x<n;x++){seed=(Math.imul(seed,1664525)+1013904223)>>>0;const n0=seed/4294967296,t=Math.round(174+65*n0-12*Math.cos(x/n*Math.PI*4));const i=(y*n+x)*4;data.set([t,t,Math.min(255,t+3),255],i);}
+ // Across the full 14 m road, not four identical noise tiles per lane.
+ for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+  seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+  const v=y/n*Math.PI*2,offset=Math.abs((x+.5)/n-.5)*14;
+  const track=Math.abs(offset-3.5)-1.02+.055*Math.sin(v*2);
+  const wear=Math.exp(-track*track*5.5),edge=Math.max(0,offset-6.13);
+  const seam=offset<.09||Math.abs(offset-5.74-.09*Math.sin(v*3))<.045;
+  const grit=(seed/4294967296-.5)*(edge>.65?79:51);
+  const t=Math.round(198+grit-28*wear-19*edge-(seam?30:0)+5*Math.cos(4*v+offset*2));
+  const i=(y*n+x)*4;
+  data[i]=t;data[i+1]=t+1;data[i+2]=t+5;data[i+3]=255;
+ }
  return data;
 }
-export function createAsphaltTexture(){const t=new THREE.DataTexture(asphaltPixels(),128,128);t.colorSpace=THREE.SRGBColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(4,4);t.magFilter=THREE.LinearFilter;t.minFilter=THREE.LinearMipmapLinearFilter;t.generateMipmaps=true;t.anisotropy=2;t.needsUpdate=true;return t;}
+export function createAsphaltTexture(){const t=new THREE.DataTexture(asphaltPixels(),128,128);t.colorSpace=THREE.SRGBColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.name='route/asphalt';t.magFilter=THREE.LinearFilter;t.minFilter=THREE.LinearMipmapLinearFilter;t.generateMipmaps=true;t.anisotropy=2;t.needsUpdate=true;return t;}
 export function createInfrastructureStream(parent,route,quality='balanced',textSign=null){
  const nodes=new Map(),features=infrastructure(route);
  const span=quality==='eco'?330:540;

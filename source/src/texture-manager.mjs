@@ -1,3 +1,4 @@
+import {SRGBColorSpace,LinearFilter} from './vendor/three.module.js';
 // Limit retained decoded images. Evicted bitmaps may still be in use by a pending preview.
 export function imageCache(decode, limit=4){
  const entries=new Map();
@@ -35,7 +36,15 @@ export function skyKey(region,night){
 }
 
 export function skyManager(loader,scene,base){
- let current;
+ let current,aspect=1600/700;
+ function fit(viewAspect){
+  aspect=viewAspect;
+  if(!current?.texture.repeat)return;
+  // Preserve the sky artwork's aspect ratio, including the sun and the stars.
+  const ratio=aspect/(1600/700),w=Math.min(1,ratio),h=Math.min(1,1/ratio);
+  current.texture.repeat.set(w,h);
+  current.texture.offset.set((1-w)*.72,1-h);
+ }
  function clear(){
   if(!current)return;
   if(scene.background===current.texture)scene.background=null;
@@ -52,11 +61,15 @@ export function skyManager(loader,scene,base){
     clear();
     if(active)scene.background=fallback;
    });
-   current={key,texture};
+   // The background fills the viewport. Avoid the extra mip chain for its SVG.
+   texture.colorSpace=SRGBColorSpace;
+   texture.generateMipmaps=false;
+   texture.minFilter=LinearFilter;
+   current={key,texture};fit(aspect);
   }
   scene.background=current.texture;
  }
- return {show,clear};
+ return {show,clear,fit};
 }
 
 // Only fixed, immutable fleet surfaces belong here. Paint colours, user artwork

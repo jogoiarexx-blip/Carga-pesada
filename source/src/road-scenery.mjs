@@ -10,10 +10,20 @@ export const LANDMARKS={
 };
 export function sceneryPlan(route){return (route.landmarks||LANDMARKS[route.id]||[]).filter(p=>p[1]<route.length).map(([kind,s,side,label])=>({kind,s,side,label,x:side*(kind==='containers'?52:kind==='crane'?46:36),halfLength:kind==='village'?54:kind==='containers'?42:30}));}
 export function sceneryClearance(s,x,route){return sceneryPlan(route).every(p=>Math.abs(s-p.s)>p.halfLength+12||Math.abs(x-p.x)>25);}
-export function buildScenery(route,textSign){
+export function buildScenery(route,textSign,unit=null){
  const root=new THREE.Group();root.name='regional-landmarks';const materials=new Map();
  const material=(color,emissive=false)=>{const key=color+emissive;if(!materials.has(key))materials.set(key,new THREE.MeshStandardMaterial({color,roughness:.85,emissive:emissive?color:0,emissiveIntensity:emissive?.65:0}));return materials.get(key);};
- function box(g,w,h,d,color,x,y,z,glow=false){const mesh=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),material(color,glow));mesh.position.set(x,y,z);mesh.castShadow=true;mesh.receiveShadow=true;g.add(mesh);return mesh;}
+ // In WebGL every opaque box in a landmark shares a single draw call.
+ const blocks=[];
+ function box(g,w,h,d,color,x,y,z,glow=false){
+  if(unit&&!glow){
+   const transform=new THREE.Object3D();
+   transform.position.set(x,y,z);transform.scale.set(w,h,d);
+   blocks.push({transform,color});return transform;
+  }
+  const mesh=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),material(color,glow));
+  mesh.position.set(x,y,z);mesh.castShadow=true;mesh.receiveShadow=true;g.add(mesh);return mesh;
+ }
  function cylinder(g,r,h,color,x,y,z){const mesh=new THREE.Mesh(new THREE.CylinderGeometry(r,r,h,10),material(color));mesh.position.set(x,y,z);mesh.castShadow=true;g.add(mesh);}
  for(const p of sceneryPlan(route)){
   const g=new THREE.Group();g.name=p.label;g.userData.landmark=p;g.position.set(roadCenter(p.s,route)+p.x,roadElevation(p.s,route),-p.s);g.rotation.y=-Math.atan(roadSlope(p.s,route));
@@ -27,7 +37,17 @@ export function buildScenery(route,textSign){
   if(p.kind==='stands'){for(let row=0;row<5;row++){box(local,24,.5,2.6,'#9aab9b',0,.4+row*.65,-row*2.5);for(let i=0;i<12;i++)box(local,.65,.8,.55,['#ba765d','#e1c47b','#618e9c'][i%3],-11+i*2,1.05+row*.65,-row*2.5);}box(local,27,.45,17,'#42685f',0,7,-5);for(const x of [-12,12])box(local,.3,7,.3,'#879e92',x,3.5,-5);for(const x of [-13,13]){box(local,.16,9,.16,'#b6bba8',x,4.5,5);box(local,2,1.2,.08,'#d5a755',x+1,8.3,5);}}
   // A small illuminated fascia makes the landmark legible at night as well.
   const face=textSign(p.label,14,2.1);face.position.set(0,6.5,12);local.add(face);
-  mergeStatic(local);root.add(g);
+  mergeStatic(local);
+  if(blocks.length){
+   const batch=new THREE.InstancedMesh(unit,material('#ffffff'),blocks.length);
+   blocks.forEach(({transform,color},i)=>{
+    transform.updateMatrix();batch.setMatrixAt(i,transform.matrix);
+    batch.setColorAt(i,new THREE.Color(color));
+   });
+   batch.name='landmark-blocks';batch.castShadow=true;batch.receiveShadow=true;
+   batch.computeBoundingSphere();local.add(batch);blocks.length=0;
+  }
+  root.add(g);
  }
  return root;
 }
