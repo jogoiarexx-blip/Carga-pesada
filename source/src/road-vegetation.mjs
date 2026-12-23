@@ -25,8 +25,15 @@ export function plantSector(root,route,mats,geometry,start,end,random,quality){
  const trees=Math.round(density*(eco?.58:1)*(end-start)/240);
  const landmarks=sceneryPlan(route),features=infrastructure(route);
  const clear=(s,x)=>landmarks.every(p=>Math.abs(s-p.s)>p.halfLength+12||Math.abs(x-p.x)>25)
-  &&features.every(p=>p.length?Math.abs(s-p.s)>p.length/2+12||Math.abs(x)>19
-   :Math.abs(s-p.s)>26||Math.abs(x-(p.kind==='shop'?-33:33))>23)
+  &&features.every(p=>{
+   const d=Math.abs(s-p.s);
+   if(p.kind==='bridge')return d>p.length/2+18;
+   if(p.kind==='tunnel')return d>p.length/2+10||Math.abs(x)>32;
+   if(p.kind==='viaduct')return d>p.length/2+12||Math.abs(x)>19;
+   const side=p.kind==='shop'?-1:1;
+   const nearSign=Math.abs(s-(p.s-60))<11&&Math.abs(x-side*14)<10;
+   return !nearSign&&(d>26||Math.abs(x-side*33)>23);
+  })
   &&(route.id!=='porto'||s<1016||s>2270||Math.abs(x)>62||Math.abs(x)<17)
   &&(route.profile||Math.abs(s+35)>20||Math.abs(x+19)>15);
  const crowns=[],trunks=[],shrubs=[],dummy=new THREE.Object3D(),base=new THREE.Color(route.leaf);

@@ -5,12 +5,13 @@ import {buildScenery,LANDMARKS} from './road-scenery.mjs';
 import {sectorWindow,sectorExtent,SECTOR_LENGTH} from './santa-brava.mjs';
 import {buildLandscape} from './road-landscape.mjs';
 import {treeGeometry,plantSector} from './road-vegetation.mjs';
+import {infrastructure} from './route-upgrades.mjs';
 
 const STEP=12;
 function rng(seed){let n=seed>>>0;return ()=>((n=(Math.imul(n,1664525)+1013904223)>>>0)/4294967296);}
 export function pitchAt(s,route){return Math.atan2(roadGrade(s,route),Math.hypot(1,roadSlope(s,route)));}
 export function createRoadStream(environment,route,mats,textSign,onEvict=()=>{},quality='balanced'){
- const resident=new Map(),shared=new Set(Object.values(mats));
+ const resident=new Map(),shared=new Set(Object.values(mats)),features=infrastructure(route);
  const point=s=>new THREE.Vector3(roadCenter(s,route),roadElevation(s,route),-s);
  const geometry={...treeGeometry(),unit:new THREE.BoxGeometry(1,1,1)};
  const reusable=new Set(Object.values(geometry));
@@ -41,7 +42,7 @@ export function createRoadStream(environment,route,mats,textSign,onEvict=()=>{},
    part(mats.shoulder,0,0,19,.1,len,0);part(mats.road,0,.035,14,.12,len,1);
    for(const offset of [-6.7,6.7])part(mats.stripe,offset,.11,.16,.02,len,2);
    part(mats.stripe,0,.11,.19,.02,4,2);
-   if(marker)for(const side of [-1,1]){
+   if(marker&&!features.some(p=>p.length&&Math.abs(s+6-p.s)<=p.length/2+4))for(const side of [-1,1]){
     part(mats.stripe,side*8.5,.5,.2,1.1,.2,3);
     part(mats.lamp,side*8.5,.9,.23,.15,.24,3);
    }
