@@ -25,15 +25,18 @@ export function updateFxGovernor(state,dt){
  if(state.held>2){if(!state.slow&&state.average>1/28){state.slow=true;state.held=0;}else if(state.slow&&state.average<1/43){state.slow=false;state.held=0;}}
  return state.slow;
 }
-export function wiperAngle(time,enabled){return enabled?-.73+1.46*(.5-.5*Math.cos(time*2*Math.PI*.80)):-.73;}
+export function wiperAngle(time,enabled){return enabled?-.73+1.46*(.5-.5*Math.cos(time*2*Math.PI*.80)):-1.46;}
 export const WIPER_X=Object.freeze([-.27,.60]),WIPER_DELAY=.035,CABIN_FOV=65;
 const projection=.5/Math.tan(CABIN_FOV*Math.PI/360)/1.04;
-// Screen coordinates in viewport heights, relative to the centre of the glass.
-// Leave the roof, dash, pillars and all three mirror faces clear.
-export function onGlass(x,y){
- if(x<-.39||x>1.02||y<-.397||y>.19)return false;
- if(y<-.27&&x>.21&&x<.55)return false;
- if(y>-.24&&y<-.035&&(x<-.255||x>.38&&x<.70))return false;
+// Mounts move inward on narrow phones. Project the same dimensions for the
+// weather mask so droplets never cross a mirror when the viewport rotates.
+export const mirrorScale=aspect=>Math.min(1,aspect*1.05)*.725;
+export const mirrorOffset=aspect=>Math.min(.945*.725,.74*aspect*.725-.25*mirrorScale(aspect));
+export function onGlass(x,y,aspect=1.2){
+ if(x<-.495||x>.678||y<-.364||y>.136)return false;
+ if(y<-.34&&x>.21&&x<.55)return false;
+ const half=mirrorScale(aspect)*.19;
+ if(Math.abs(y+.15)<half*.7+.008&&Math.abs(Math.abs(x)-mirrorOffset(aspect)*.94)<half+.014)return false;
  return true;
 }
 export function wiped(x,y,time){
@@ -69,7 +72,7 @@ export function createWeatherOverlay(canvas){
     const d=drops[i],x=((d.x-time*.064%1+1)%1)*w,y=((d.y+time*d.speed)%1)*h;
     const len=h*d.size*(.018+.018*layer+speed*.00035);
     const dx=-len*.20+(x-w*.5)*speed*.00052;
-    if(cabin&&(!onGlass((x-w*.5)/h,y/h-.5)||!onGlass((x+dx-w*.5)/h,(y+len)/h-.5)))continue;
+    if(cabin&&(!onGlass((x-w*.5)/h,y/h-.5,w/h)||!onGlass((x+dx-w*.5)/h,(y+len)/h-.5,w/h)))continue;
     context.moveTo(x,y);context.lineTo(x+dx,y+len);
    }
    context.stroke();
@@ -79,8 +82,8 @@ export function createWeatherOverlay(canvas){
   context.fillStyle='rgba(51,81,103,.32)';context.strokeStyle='rgba(225,245,255,.61)';
   context.lineWidth=.75;context.beginPath();
   for(let i=0;i<count;i++){
-   const d=drops[i],x=d.x*1.41-.39,y=(d.y+time*d.speed*.032)%1*.58-.395;
-   if(!onGlass(x,y)||wipers&&wiped(x,y,time))continue;
+   const d=drops[i],x=d.x*1.16-.49,y=(d.y+time*d.speed*.032)%1*.58-.395;
+   if(!onGlass(x,y,w/h)||wipers&&wiped(x,y,time))continue;
    const cx=w*.5+x*h,cy=(.5+y)*h,r=d.size*Math.min(1.7,h*.0048);
    context.moveTo(cx+r,cy);context.arc(cx,cy,r,0,Math.PI*2);
   }
