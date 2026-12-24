@@ -110,7 +110,7 @@ export function buildTruck(vehicle,color,bodyId,quality='balanced'){
  if(v.id==='peregrino')detailPeregrinoChassis({root,wheels,layout,box,finish,chrome,black,rubber});
  if(v.id==='falcao')detailFalcaoChassis({root,wheels,layout,box,finish,chrome,black,rubber});
  if(v.id==='imperador')detailImperadorChassis({root,wheels,layout,box,finish,chrome,black,rubber});
- root.userData.wheelRadius=heavy?.66:.58;root.userData.fit=truckFit(v);root.userData.axles=axles;root.userData.body=v.body;root.userData.components=[];root.traverse(o=>{if(o.name)root.userData.components.push(o.name);});for(const wheel of wheels)mergeStatic(wheel);mergeFactoryRear(factoryRearLights);mergeFactoryRear(factoryRearBumper);if(root.userData.trailer)mergeStatic(root.userData.trailer);mergeStatic(root);
+ root.userData.wheelRadius=heavy?.66:.58;root.userData.fit=truckFit(v);root.userData.axles=axles;root.userData.body=v.body;root.userData.components=[];root.traverse(o=>{if(o.name)root.userData.components.push(o.name);});for(const wheel of wheels)mergeStatic(wheel);mergeFactoryRear(factoryRearLights,red);mergeFactoryRear(factoryRearBumper);if(root.userData.trailer)mergeStatic(root.userData.trailer);mergeStatic(root);
  for(const part of root.children)if(part.material===paint)shadeCab(part.geometry);
  setTruckDetail(root,quality);
  return root;
@@ -120,12 +120,12 @@ export function disposeTruck(model){model.userData.disposed=true;const used=new 
 // Merge static meshes by material while preserving wheel and trailer pivots.
 // Agrupa cada conjunto substituível em uma só chamada, com cores por vértice.
 // Isso evita regressões no orçamento de draw calls do Rochedo ao ocultar as peças.
-function mergeFactoryRear(parent){
+function mergeFactoryRear(parent,red){
  parent.updateWorldMatrix(true,true);
  const children=parent.children.filter(o=>o.isMesh);
  if(!children.length)return;
  const inverse=parent.matrixWorld.clone().invert();
- const geometries=[],names=new Set();
+ const geometries=[],names=new Set(),lenses=[];
  let count=0;
  for(const mesh of children){
   const matrix=new THREE.Matrix4().multiplyMatrices(inverse,mesh.matrixWorld);
@@ -141,6 +141,9 @@ function mergeFactoryRear(parent){
   const p=g.attributes.position.array,n=g.attributes.normal.array;
   positions.set(p,cursor);normals.set(n,cursor);
   const color=mesh.material.color||new THREE.Color('#ffffff');
+  if(mesh.material===red&&mesh.name!=='faixa refletiva traseira'){
+   lenses.push({first:cursor/3,end:(cursor+p.length)/3});
+  }
   for(let i=0;i<g.attributes.position.count;i++){
    const j=cursor+i*3;colors[j]=color.r;colors[j+1]=color.g;colors[j+2]=color.b;
   }
@@ -153,10 +156,24 @@ function mergeFactoryRear(parent){
  geometry.computeBoundingSphere();
  const result=new THREE.Mesh(geometry,new THREE.MeshStandardMaterial({vertexColors:true,metalness:.35,roughness:.53,flatShading:true}));
  result.castShadow=true;result.receiveShadow=true;parent.add(result);
+ if(lenses.length)parent.userData.lamps={ranges:lenses,colors:geometry.attributes.color,base:red.color.clone(),level:0};
  const originals=new Set();
  for(const child of children){child.removeFromParent();originals.add(child.geometry);}
  for(const g of originals)g.dispose();
  for(const name of names){const anchor=new THREE.Group();anchor.name=name;parent.add(anchor);}
+}
+// Preserve the factory batch. Only upload new lens colours on a state change.
+export function updateRearLights(model,enabled,braking){
+ const group=model?.userData.factoryRearLights,lamps=group?.userData.lamps;
+ const level=braking?2:enabled?1:0;
+ if(!lamps||lamps.level===level||!group.visible)return;
+ const {ranges,colors,base}=lamps;
+ const r=level===2?10:level===1?3.8:base.r;
+ for(const {first,end} of ranges){
+  for(let i=first;i<end;i++)colors.setXYZ(i,r,base.g,base.b);
+ }
+ colors.needsUpdate=true;
+ lamps.level=level;
 }
 export function mergeStatic(parent,keepNames=false){
  parent.updateWorldMatrix(true,true);const inverse=parent.matrixWorld.clone().invert(),batches=new Map(),sources=[];

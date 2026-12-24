@@ -1,5 +1,5 @@
 import * as THREE from './vendor/three.module.js';
-import {wiperAngle} from './drive-weather.mjs';
+import {wiperAngle,WIPER_X,WIPER_DELAY,CABIN_FOV} from './drive-weather.mjs';
 import {shiftAnimation} from './drive-feel.mjs';
 import {truckFit} from './truck-fit.mjs';
 import {releaseTrees} from './truck-geometry.mjs';
@@ -33,7 +33,7 @@ export function createCockpit(spec){
  for(let i=0;i<layout.vents;i++){const x=.55+i*.15;box(root,'difusor de ar',x,-.45,-.75,.11,.065,.035,dark);for(const y of [-.016,.016])box(root,'aleta do difusor',x,-.45+y,-.724,.10,.009,.015,insert);}
  box(root,'rádio da cabine',.76,-.64,-.65,.37,.14,.08,dark);box(root,'display rádio',.76,-.61,-.60,.25,.045,.012,ink);
  const lever=new THREE.Group();lever.position.set(.45,-.85,-.43);root.add(lever);box(lever,'alavanca de câmbio',0,.13,0,.045,.27,.05,dark);box(lever,'manopla de câmbio',0,.27,0,.10,.065,.09,insert);const shift={gear:null,shift:0};
- const wiperPivots=[];for(const x of [-.27,.60]){const pivot=new THREE.Group();pivot.position.set(x,-.40,-1.04);root.add(pivot);box(pivot,'braço do limpador',0,.15,0,.026,.31,.022,rubber);box(pivot,'palheta do limpador',0,.33,0,.045,.29,.027,dark);wiperPivots.push(pivot);}
+ const wiperPivots=[];for(const x of WIPER_X){const pivot=new THREE.Group();pivot.position.set(x,-.40,-1.04);root.add(pivot);box(pivot,'braço do limpador',0,.15,0,.026,.31,.022,rubber);box(pivot,'palheta do limpador',0,.33,0,.045,.29,.027,dark);wiperPivots.push(pivot);}
  for(const [i,x] of [-.60,.82].entries()){
   box(root,'carcaça de retrovisor lateral',x,.16,-1.20,.38,.26,.07,dark);
   const material=new THREE.MeshBasicMaterial({color:'#627d80',toneMapped:false}),face=new THREE.Mesh(new THREE.PlaneGeometry(.34,.215),material);face.position.set(x,.16,-1.155);face.name='retrovisor lateral '+i;root.add(face);mirrorFaces.push(face);
@@ -54,10 +54,10 @@ export function createCockpit(spec){
  function update(player,camera,run,top,options={}){
   root.position.copy(eye).applyQuaternion(player.quaternion).add(player.position);root.quaternion.copy(player.quaternion);
   direction.set(0,-.035,-1).applyQuaternion(root.quaternion);up.set(0,1,0).applyQuaternion(root.quaternion);
-  camera.position.copy(root.position);camera.up.copy(up);camera.lookAt(look.copy(root.position).add(direction));camera.fov=65;
+  camera.position.copy(root.position);camera.up.copy(up);camera.lookAt(look.copy(root.position).add(direction));camera.fov=CABIN_FOV;
   wheel.rotation.z=clamp(-(run.steering||0)*5,-1.05,1.05);
   const t=cabinTelemetry(run,top);[t.speed/160,t.rpm/3000,t.fuel/100].forEach((n,i)=>needles[i].rotation.z=2.35-clamp(n,0,1)*4.7);
-  warning.visible=t.health<35||t.fuel<15;lever.rotation.x=shiftAnimation(shift,t.gear,options.dt||0);wiperPivots.forEach((p,i)=>p.rotation.z=wiperAngle((options.time||0)+i*.035,!!options.wipers));return t;
+  warning.visible=t.health<35||t.fuel<15;lever.rotation.x=shiftAnimation(shift,t.gear,options.dt||0);wiperPivots.forEach((p,i)=>p.rotation.z=wiperAngle((options.time||0)+i*WIPER_DELAY,!!options.wipers));return t;
  }
  return {root,mirrorFaces,update,dispose(){root.removeFromParent();releaseTrees([root]);root.clear();}};
 }
